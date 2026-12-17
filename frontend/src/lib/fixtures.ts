@@ -58,7 +58,7 @@ export interface WeeklyPlayerContextRow {
   sleeper_points: number | null
   espn_points: number | null
   fantasypros_rank_ecr: number | null
-  fantasypros_pos_rank: number | null
+  fantasypros_pos_rank: string | null
   num_sources: number
   points_gap: number | null
   points_gap_pct: number | null
@@ -271,7 +271,7 @@ export const weeklyPlayerContextFixture: WeeklyPlayerContextRow[] = [
     sleeper_points: 19.42,
     espn_points: 18.1,
     fantasypros_rank_ecr: 8,
-    fantasypros_pos_rank: 3,
+    fantasypros_pos_rank: 'QB8',
     num_sources: 2,
     points_gap: 1.32,
     points_gap_pct: 0.071,

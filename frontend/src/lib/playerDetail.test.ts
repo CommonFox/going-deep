@@ -88,6 +88,12 @@
  *     array order — the same tie-break `benchPairing` already uses for a shared bench player.
  * 31. No close call in `starters` selects the first bench row with a real `player_id`.
  * 32. An empty bench list returns null.
+ *
+ * FantasyPros rank (the export carries `fantasypros_pos_rank` as FantasyPros' own position-prefixed
+ * string, e.g. "WR17" — `weekly_projections.py` passes its `pos_rank` through untouched):
+ *
+ * 33. A populated rank renders exactly as exported ("WR17"), never prefixed with the row's position
+ *     a second time ("WRWR17", which the week 15 lineup page showed).
  */
 
 import { describe, expect, it } from 'vitest'
@@ -113,7 +119,7 @@ const FULL_ROW: WeeklyPlayerContextRow = {
   sleeper_points: 19.42,
   espn_points: 18.1,
   fantasypros_rank_ecr: 8,
-  fantasypros_pos_rank: 3,
+  fantasypros_pos_rank: 'QB8',
   num_sources: 2,
   points_gap: 1.32,
   points_gap_pct: 0.071,
@@ -271,6 +277,24 @@ describe('buildDetailSections', () => {
     const field = allFields(sections).find((f) => f.label === 'Position rank / tier')
     expect(field?.tone).toBe('unknown')
     expect(field?.value).toBe('—')
+  })
+})
+
+describe('FantasyPros rank', () => {
+  it('renders the exported position-prefixed rank as given, not prefixed with the position again', () => {
+    // Parker Washington's week 15 row, as the export holds it.
+    const row: WeeklyPlayerContextRow = {
+      ...FULL_ROW,
+      player_id: '00-0038606',
+      player_name: 'Parker Washington',
+      position: 'WR',
+      team: 'JAX',
+      fantasypros_rank_ecr: 17,
+      fantasypros_pos_rank: 'WR17',
+    }
+    const field = allFields(buildDetailSections(row)).find((f) => f.label === 'FantasyPros')
+    expect(field?.value).toBe('WR17')
+    expect(field?.tone).not.toBe('unknown')
   })
 })
 
