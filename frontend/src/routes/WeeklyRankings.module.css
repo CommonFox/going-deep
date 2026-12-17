@@ -222,7 +222,8 @@
   color: var(--good);
 }
 
-/* Same breakpoint Lineup's rail uses (#182): beside the table above 900px, below it after. */
+/* Same breakpoint Lineup's rail uses (#182): beside the table from 900px up; below that the rail
+   sits above it (see .rail). */
 @media (min-width: 900px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
