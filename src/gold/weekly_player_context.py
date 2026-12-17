@@ -67,7 +67,8 @@ CONTEXT.md's whole weekly-context section insists on.
 Where this player's own weekly projection sits among his position, in this league, this week —
 ranked on `sleeper_points`, the primary points number `weekly_projections` itself carries (its own
 docstring: FantasyPros contributes a rank, not a points total, so it isn't a second candidate to
-rank on). `RANK()` orders `sleeper_points DESC NULLS LAST` within (league_key, season, week,
+rank on). The one exception is a kicker in a week `kicker_punter_weekly` covers: the lineup page
+ranks him on that model's number, so his rank here does too. `RANK()` orders those points `DESC NULLS LAST` within (league_key, season, week,
 position), so a tie shares the lower rank number the same way `defense_vs_position.rank` does
 (`method="min"`), and putting nulls last keeps a missing projection from displacing the real ranks
 upward — the real values still land at 1..N exactly as if the null rows weren't there. The rank
@@ -189,16 +190,31 @@ with_outcome AS (
         ON o.league_key = wr.league_key AND o.player_id = wr.player_id
         AND o.season = wr.season AND o.week = wr.week
 ),
+model_weeks AS (
+    SELECT DISTINCT league_key, season, week FROM kicker_punter_weekly
+),
+with_rank_points AS (
+    SELECT
+        wo.*,
+        CASE WHEN wo.position = 'K' AND mw.week IS NOT NULL THEN kp.projected_points
+             ELSE wo.sleeper_points END AS rank_points
+    FROM with_outcome wo
+    LEFT JOIN model_weeks mw
+        ON mw.league_key = wo.league_key AND mw.season = wo.season AND mw.week = wo.week
+    LEFT JOIN kicker_punter_weekly kp
+        ON kp.league_key = wo.league_key AND kp.player_id = wo.player_id
+        AND kp.season = wo.season AND kp.week = wo.week
+),
 ranked AS (
     SELECT
-        *,
-        CASE WHEN sleeper_points IS NOT NULL THEN
+        * EXCLUDE (rank_points),
+        CASE WHEN rank_points IS NOT NULL THEN
             RANK() OVER (
                 PARTITION BY league_key, season, week, position
-                ORDER BY sleeper_points DESC NULLS LAST
+                ORDER BY rank_points DESC NULLS LAST
             )
         END AS weekly_position_rank
-    FROM with_outcome
+    FROM with_rank_points
 )
 SELECT
     ranked.*,

@@ -40,6 +40,8 @@ run() {
 
 echo "── silver ────────────────────────────────────────────────"
 run src.silver.nfl_data
+# Reads `schedules` to know which games to ask about, so it follows nfl_data.
+run src.silver.weather
 run src.silver.sleeper
 run src.silver.espn
 run src.silver.fantasypros
@@ -111,6 +113,9 @@ run src.gold.player_archetypes
 run src.gold.draft_board
 run src.gold.draft_plan
 run src.gold.weekly_projections
+# Needs league_settings, game_environment and weather; weekly_player_context and optimal_lineup
+# both rank kickers on it.
+run src.gold.kicker_punter_weekly
 run src.gold.ros_points
 run src.gold.waiver_rankings
 run src.gold.drop_candidates

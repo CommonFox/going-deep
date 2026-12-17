@@ -18,6 +18,9 @@ export interface OptimalLineupRow {
   bench_player_id: string | null
   bench_player_name: string | null
   bench_projected_points: number | null
+  // 'vegas_model' for a kicker or punter ranked by the in-house model, 'sleeper' otherwise; null on
+  // a starter with no projection at all.
+  projection_source?: string | null
 }
 
 export interface WaiverRankingRow {

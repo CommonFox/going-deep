@@ -62,6 +62,29 @@ _ESPN_PUNT_STAT_IDS = {
     "punt_avg40_pts": 150,
 }
 
+# Kicking. Field goals score by distance, and a blocked kick counts as a miss (checked against
+# ESPN's own weekly kicker totals). The ESPN league has no missed-PAT item (stat 88), so it reads 0.
+_ESPN_KICK_STAT_IDS = {
+    "k_fg_0_39_pts": 80,
+    "k_fg_40_49_pts": 77,
+    "k_fg_50_59_pts": 198,
+    "k_fg_60_pts": 201,
+    "k_fg_miss_pts": 85,
+    "k_pat_pts": 86,
+    "k_pat_miss_pts": 88,
+}
+
+# Sleeper prices each of its three short ranges separately; the league gives them one value.
+_SLEEPER_KICK_SETTINGS = {
+    "k_fg_0_39_pts": "fgm_30_39",
+    "k_fg_40_49_pts": "fgm_40_49",
+    "k_fg_50_59_pts": "fgm_50_59",
+    "k_fg_60_pts": "fgm_60p",
+    "k_fg_miss_pts": "fgmiss",
+    "k_pat_pts": "xpm",
+    "k_pat_miss_pts": "xpmiss",
+}
+
 # ESPN's numeric lineup slot IDs -> our normalized roster slot columns. Slot 7 ("OP") is ESPN's
 # superflex slot (QB eligible); slot 23 ("RB/WR/TE") is the standard non-QB flex.
 _ESPN_SLOT_IDS = {
@@ -84,6 +107,7 @@ _COLUMNS = [
     "rush_yd_pts", "rush_td_pts", "rush_2pt_pts",
     "rec_yd_pts", "rec_td_pts", "rec_2pt_pts", "fum_lost_pts",
     *_ESPN_PUNT_STAT_IDS,
+    *_ESPN_KICK_STAT_IDS,
     "qb_slots", "rb_slots", "wr_slots", "te_slots", "flex_slots", "superflex_slots",
     "k_slots", "p_slots", "dst_slots", "bench_slots", "ir_slots",
 ]
@@ -107,7 +131,14 @@ def _sleeper_settings(con: duckdb.DuckDBPyConnection) -> dict:
             "scoring_settings.rec_yd" AS rec_yd_pts,
             "scoring_settings.rec_td" AS rec_td_pts,
             "scoring_settings.rec_2pt" AS rec_2pt_pts,
-            "scoring_settings.fum_lost" AS fum_lost_pts
+            "scoring_settings.fum_lost" AS fum_lost_pts,
+            "scoring_settings.fgm_30_39" AS fgm_30_39,
+            "scoring_settings.fgm_40_49" AS fgm_40_49,
+            "scoring_settings.fgm_50_59" AS fgm_50_59,
+            "scoring_settings.fgm_60p" AS fgm_60p,
+            "scoring_settings.fgmiss" AS fgmiss,
+            "scoring_settings.xpm" AS xpm,
+            "scoring_settings.xpmiss" AS xpmiss
         FROM sleeper_league
     """).df().iloc[0]
 
@@ -133,6 +164,7 @@ def _sleeper_settings(con: duckdb.DuckDBPyConnection) -> dict:
         # Sleeper has no punting scoring settings at all — the platform doesn't offer the position
         # — so these are zero rather than absent, keeping both rows the same shape.
         **{column: 0.0 for column in _ESPN_PUNT_STAT_IDS},
+        **{column: row[setting] for column, setting in _SLEEPER_KICK_SETTINGS.items()},
         "qb_slots": slots.get("QB", 0),
         "rb_slots": slots.get("RB", 0),
         "wr_slots": slots.get("WR", 0),
@@ -173,7 +205,7 @@ def _espn_settings(con: duckdb.DuckDBPyConnection) -> dict:
         "season": int(row["season"]),
         "team_count": int(row["team_count"]),
     }
-    for column, stat_id in {**_ESPN_STAT_IDS, **_ESPN_PUNT_STAT_IDS}.items():
+    for column, stat_id in {**_ESPN_STAT_IDS, **_ESPN_PUNT_STAT_IDS, **_ESPN_KICK_STAT_IDS}.items():
         settings[column] = points_by_stat_id.get(stat_id, 0.0)
     for column, slot_id in _ESPN_SLOT_IDS.items():
         settings[column] = int(row[f"slot_{slot_id}"])
