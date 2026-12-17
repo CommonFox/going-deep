@@ -158,3 +158,17 @@ def test_claim_without_ros_points_is_left_out():
     row = _summary(_candidate(), claims)
 
     assert (row["won_count"], row["bid_max"]) == (1, 5.0)
+
+
+# 13. A season of free-agent adds only (before the first waiver run) has no `settings.waiver_bid`
+#     column at all — json_normalize only makes it when some transaction has a settings object. That
+#     is "no claims", not an error that stops the rest of the build.
+def test_unpivot_without_a_bid_column_yields_no_claims():
+    transactions = pd.DataFrame([
+        {"transaction_id": "fa1", "type": "free_agent", "status": "complete", "adds.11256": 5.0},
+    ])
+
+    claims = unpivot_sleeper_claims(transactions)
+
+    assert claims.empty
+    assert list(claims.columns) == ["transaction_id", "status", "bid", "platform_player_id"]
