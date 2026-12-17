@@ -30,9 +30,10 @@ import { ErrorState } from '../components/ErrorState/ErrorState'
 import { getRowKey } from '../lib/rowKey'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
-import { waiverColumns } from '../lib/waiverColumns'
+import { waiverColumns, withBidHistory } from '../lib/waiverColumns'
+import { bidHistoryKey, bidHistorySection } from '../lib/bidHistory'
 import { buildDetailSections } from '../lib/playerDetail'
-import type { WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
+import type { WaiverBidHistoryRow, WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
 import styles from './Waiver.module.css'
 
 const POSITIONS = ['QB', 'RB', 'WR', 'TE']
@@ -54,6 +55,8 @@ type WaiverState =
       status: 'ready'
       rows: WaiverRankingRow[]
       context: Map<string, WeeklyPlayerContextRow>
+      // null for a league with no bid file (ESPN): no column, no detail section.
+      bids: Map<string, WaiverBidHistoryRow> | null
       season: number
       week: number
     }
@@ -83,15 +86,25 @@ export function Waiver() {
 
         const hasContext = isAvailable(manifest, 'weekly_player_context', entry)
 
-        const [rows, contextRows] = await Promise.all([
+        const hasBids = isAvailable(manifest, 'waiver_bid_history', entry)
+
+        const [rows, contextRows, bidRows] = await Promise.all([
           fetchExportFile<WaiverRankingRow[]>(tableFilePath('waiver_rankings', entry)),
           hasContext
             ? fetchExportFile<WeeklyPlayerContextRow[]>(tableFilePath('weekly_player_context', entry))
             : Promise.resolve<WeeklyPlayerContextRow[]>([]),
+          hasBids
+            ? fetchExportFile<WaiverBidHistoryRow[]>(tableFilePath('waiver_bid_history', entry))
+            : Promise.resolve<WaiverBidHistoryRow[] | null>(null),
         ])
         const context = new Map(contextRows.map((row) => [row.player_id, row]))
+        const bids = bidRows
+          ? new Map(
+              bidRows.map((row) => [bidHistoryKey(row.player_id, row.player_name, row.position), row]),
+            )
+          : null
         if (!cancelled) {
-          setState({ status: 'ready', rows, context, season: entry.season, week: entry.week })
+          setState({ status: 'ready', rows, context, bids, season: entry.season, week: entry.week })
         }
       } catch (error) {
         if (!cancelled) {
@@ -124,7 +137,8 @@ export function Waiver() {
     return <ErrorState message={state.message} onRetry={() => setRetryToken((token) => token + 1)} />
   }
 
-  const { season, week, context } = state
+  const { season, week, context, bids } = state
+  const columns = bids ? withBidHistory(bids) : waiverColumns
 
   return (
     <div>
@@ -132,6 +146,13 @@ export function Waiver() {
       <p className="mono caption">
         Week {week} · {season} season
       </p>
+
+      {bids && (
+        <p className="caption">
+          League FAAB compares this season&rsquo;s claims at the same position, matched on
+          today&rsquo;s rest-of-season projection within 25%. Past bids are facts, not advice.
+        </p>
+      )}
 
       <div className={styles.filters}>
         <div className={styles.positionFilter}>
@@ -161,7 +182,7 @@ export function Waiver() {
       ) : (
         <>
           <DataTable
-            columns={waiverColumns}
+            columns={columns}
             rows={filtered}
             rowKey={(row, index) => getRowKey(row.player_id, row.player_name, row.position, index)}
             defaultSortKey="weekly"
@@ -172,7 +193,16 @@ export function Waiver() {
               <DetailPanel
                 key={getRowKey(row.player_id, row.player_name, row.position, index)}
                 title={`${row.player_name} — ${row.position}`}
-                sections={buildDetailSections(contextFor(row.player_id, context))}
+                sections={[
+                  ...buildDetailSections(contextFor(row.player_id, context)),
+                  ...(bids
+                    ? [
+                        bidHistorySection(
+                          bids.get(bidHistoryKey(row.player_id, row.player_name, row.position)),
+                        ),
+                      ]
+                    : []),
+                ]}
               />
             ))}
           </div>

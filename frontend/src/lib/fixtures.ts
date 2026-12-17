@@ -41,6 +41,25 @@ export interface WaiverRankingRow {
   starters_at_position: number | null
 }
 
+// Mirrors `waiver_bid_history` (src/gold/waiver_bid_history.py), Sleeper only. Every figure is
+// nullable on purpose: a free agent with no ROS number has no comparison band at all (all null),
+// and one with no winning claim in his band has null bids but a real `failed_count`.
+export interface WaiverBidHistoryRow {
+  league_key: string
+  season: number
+  week: number
+  player_id: string | null
+  player_name: string
+  position: string
+  band_low: number | null
+  band_high: number | null
+  won_count: number | null
+  bid_median: number | null
+  bid_min: number | null
+  bid_max: number | null
+  failed_count: number | null
+}
+
 // Mirrors `weekly_player_context` (src/gold/weekly_player_context.py) column for column, exported
 // by #161 with every column intact (src/export/build.py's `_TABLE_SORT_BY`) — same "shaped exactly
 // like the real file" reasoning as the rest of this module. Every column but the identity/key ones

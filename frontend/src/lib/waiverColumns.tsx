@@ -8,7 +8,8 @@
  * checked for null on its own — not tied to player_id — exactly as the Streamlit page does. */
 
 import type { Column } from '../components/DataTable/DataTable'
-import type { WaiverRankingRow } from './fixtures'
+import type { WaiverBidHistoryRow, WaiverRankingRow } from './fixtures'
+import { bidHistoryKey, bidHistoryLabel } from './bidHistory'
 import styles from './waiverColumns.module.css'
 
 function pointsLabel(points: number | null, source?: string | null) {
@@ -55,3 +56,22 @@ export const waiverColumns: Column<WaiverRankingRow>[] = [
       ),
   },
 ]
+
+/** The Sleeper-only FAAB column: appended to `waiverColumns` only for a league that published a
+ * `waiver_bid_history` file (ESPN uses waiver order, so it has no bids to show). Not sortable — a
+ * median and a failed count are two figures, and ranking by either would read as a bid ranking. */
+export function withBidHistory(
+  bids: Map<string, WaiverBidHistoryRow>,
+): Column<WaiverRankingRow>[] {
+  return [
+    ...waiverColumns,
+    {
+      key: 'league_bids',
+      header: 'League FAAB (similar adds)',
+      render: (r) => {
+        const label = bidHistoryLabel(bids.get(bidHistoryKey(r.player_id, r.player_name, r.position)))
+        return label === '—' ? <span className="unknown">{label}</span> : label
+      },
+    },
+  ]
+}

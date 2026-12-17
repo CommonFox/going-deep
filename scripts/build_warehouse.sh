@@ -118,6 +118,9 @@ run src.gold.weekly_projections
 run src.gold.kicker_punter_weekly
 run src.gold.ros_points
 run src.gold.waiver_rankings
+# waiver_bid_history (faab-history, #110) reads waiver_rankings for the players to price and
+# ros_points/draft_board for placing past claims, so it runs right after waiver_rankings.
+run src.gold.waiver_bid_history
 run src.gold.drop_candidates
 run src.gold.waiver_pairs
 run src.gold.optimal_lineup
