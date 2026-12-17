@@ -45,6 +45,7 @@ _TABLE_SORT_BY = {
     "optimal_lineup": ["slot"],
     "optimal_lineup_bench": ["player_id", "player_name"],
     "waiver_rankings": ["player_id", "player_name"],
+    "waiver_bid_history": ["player_id", "player_name"],
     "weekly_player_context": ["player_id", "player_name"],
     # Broadcast-window grouping and per-window ordering both happen client-side (#169), not from
     # file order — this is just a stable base order, kickoff first since that's the one dimension
