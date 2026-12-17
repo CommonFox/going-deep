@@ -227,3 +227,18 @@ def test_the_report_names_every_draftable_player_left_unmapped(capsys):
     assert "A Top Kicker" in printed
     # Ranked past anyone's bench, unpriced: counted, but not named at every build.
     assert "A Camp Body" not in printed
+
+
+def test_drew_stevens_resolves_though_the_crosswalk_has_no_sleeper_id_for_him():
+    # Intent: GOD-4, "mapping and projecting Drew Stevens". Sleeper files him as 13968.
+    resolved = resolve_sleeper_ids(
+        board(
+            {"player_id": "00-0041182", "player_name": "Drew Stevens", "position": "K"},
+            {"player_id": "00-0041145", "player_name": "Dominic Zvada", "position": "K"},
+            {"player_id": "00-0040899", "player_name": "Trey Smack", "position": "K"},
+        ),
+        crosswalk(),
+        NO_DEFENSES,
+    )
+
+    assert resolved["sleeper_id"].tolist()[0] == "13968"

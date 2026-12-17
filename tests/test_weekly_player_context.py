@@ -26,6 +26,8 @@ Full test list (see the PR body for the same list with rationale):
     with every other table's columns intact, rather than being dropped by the join
 11. The table's total row count matches `weekly_projections`' own row count exactly — the
     correctness check that would catch a fan-out on the team or position join
+13. A kicker's rank follows the in-house kicker model in a week it covers, so the rank beside the
+    lineup page's number is the order that number gives; with no model rows it follows Sleeper
 12. A DST row (out of scope for `defense_vs_position`/`player_role_trend`/`weekly_outcome_rates`,
     all three scoped to skill positions) still gets its own `game_environment` context from its
     own team's game
@@ -69,6 +71,11 @@ _OR_DEFAULTS = dict(
 )
 
 
+_KP_DEFAULTS = dict(
+    league_key="sleeper", player_id="P1", season=2026, week=3, projected_points=8.0,
+)
+
+
 def _rows(defaults: dict, *overrides: dict) -> list[dict]:
     return [{**defaults, **override} for override in overrides]
 
@@ -89,6 +96,7 @@ def _con(
     defense_vs_position: list[dict] = (),
     player_role_trend: list[dict] = (),
     weekly_outcome_rates: list[dict] = (),
+    kicker_punter_weekly: list[dict] = (),
 ) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
     _table(con, "weekly_projections", list(_WP_DEFAULTS), list(weekly_projections))
@@ -98,6 +106,7 @@ def _con(
     _table(con, "defense_vs_position", list(_DVP_DEFAULTS), list(defense_vs_position))
     _table(con, "player_role_trend", list(_RT_DEFAULTS), list(player_role_trend))
     _table(con, "weekly_outcome_rates", list(_OR_DEFAULTS), list(weekly_outcome_rates))
+    _table(con, "kicker_punter_weekly", list(_KP_DEFAULTS), list(kicker_punter_weekly))
     con.execute(_build_sql())
     return con
 
@@ -353,3 +362,24 @@ def test_a_dst_row_still_gets_game_environment_context():
     assert pd.isna(row["dvp_points_allowed_per_game_season_to_date"])
     assert pd.isna(row["role_snap_share"])
     assert pd.isna(row["outcome_median"])
+
+
+# 13. Sleeper prefers Boswell here; the model the lineup ranks on prefers Stevens.
+@pytest.mark.parametrize("model, expected", [
+    ([{"player_id": "boswell", "projected_points": 7.6},
+      {"player_id": "stevens", "projected_points": 8.4}], {"stevens": 1, "boswell": 2}),
+    ([], {"boswell": 1, "stevens": 2}),
+])
+def test_kicker_rank_follows_the_number_the_lineup_ranks_on(model, expected):
+    con = _con(
+        weekly_projections=_rows(
+            _WP_DEFAULTS,
+            {"player_id": "boswell", "position": "K", "sleeper_points": 9.0},
+            {"player_id": "stevens", "position": "K", "sleeper_points": 8.0},
+        ),
+        draft_board=_rows(_DB_DEFAULTS, {"player_id": "boswell"}, {"player_id": "stevens"}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        kicker_punter_weekly=_rows(_KP_DEFAULTS, *model),
+    )
+
+    assert {row["player_id"]: row["weekly_position_rank"] for row in _out(con)} == expected

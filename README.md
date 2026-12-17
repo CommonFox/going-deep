@@ -38,6 +38,9 @@ network access of their own.
 - `src/silver/sleeper.py` — Sleeper's public league API (no auth required): league settings,
   rosters, users, weekly matchups (including starting lineups), transactions, current NFL state,
   and the full player dictionary. Set `LEAGUE_ID` in the module before running.
+- `src/silver/weather.py` — kickoff-hour temperature forecasts from Open-Meteo (free, no key) for
+  every unplayed outdoor game in the next two weeks, archived as snapshots. `schedules` only carries
+  temperature once a game is over. Rebuild close to kickoff for the freshest forecast.
 - `src/silver/espn.py` — ESPN's fantasy API: league settings, teams, rosters, weekly matchups and
   boxscores, the player pool (with ownership %, ADP, and projections), and transactions. Private
   leagues require `ESPN_S2` and `SWID` cookies from a logged-in browser session, set via a
@@ -436,6 +439,13 @@ network access of their own.
   scoring) with a single week's expected points, as distinct from every season-total projection table
   above. Carries Sleeper's own weekly points and FantasyPros' weekly consensus rank side by side,
   never blended into one number — the two aren't the same unit, one is points and the other a rank.
+- `src/gold/kicker_punter_weekly.py` — builds `kicker_punter_weekly`: each team's active kicker and
+  punter, one row per league and week with a betting line, in that league's scoring. Kickers come
+  from the team's Vegas implied total, punters from the game total and implied total, both with a
+  cold-game (under 40°F) adjustment, and nothing about the player's recent form. The lineup optimizer
+  ranks K and P on it. Walk-forward 2019-2025 the higher of two projections outscores the other about
+  56% of the time, so it is an edge, not a forecast. Run the module directly for that table by season
+  and this week's full ranking, free agents included.
 - `src/gold/weekly_player_context.py` — builds `weekly_player_context` (#124): one row per (league,
   season, week, player), joining `weekly_projections`, `game_environment`, `defense_vs_position`,
   `player_role_trend` and `weekly_outcome_rates` flat and unblended — every column keeps its source
@@ -476,7 +486,8 @@ network access of their own.
   fills the narrowest eligibility first, since superflex eligibility is a strict superset of flex,
   which is itself a superset of a dedicated slot, the same proof `draft_strategy.py` already made.
 - `src/gold/optimal_lineup.py` — builds `optimal_lineup` and `optimal_lineup_bench` (#89): combines
-  `my_roster`, `weekly_projections` and `fill_lineup` into one starting lineup per (league, week). A
+  `my_roster`, `weekly_projections` (kickers and punters: `kicker_punter_weekly`) and `fill_lineup`
+  into one starting lineup per (league, week). A
   rostered player missing a week's projection is reported with a null `projected_points`, never
   zeroed, so `fill_lineup` can still correctly bench him without the gap reading as "no signal".
 - `src/gold/waiver_rankings.py` — builds `waiver_rankings` (#83): one row per (league, week,

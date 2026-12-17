@@ -186,7 +186,8 @@ _Avoid_: forecast, estimate (both used loosely for either grain — say which on
 **Weekly projection**:
 A player's expected points for a single week: the axis `weekly_projections` and the entire in-season
 roadmap turn on. Not a slice of a **projection** — it is sourced and computed separately (Sleeper's
-and FantasyPros' own weekly numbers), and the two grains are never blended into each other.
+and FantasyPros' own weekly numbers; for kickers and punters on the lineup page, the in-house
+`kicker_punter_weekly`), and the two grains are never blended into each other.
 _Avoid_: projection alone, when the grain matters and isn't already clear from context
 
 **Matchup**:

@@ -9,6 +9,7 @@ checked by hand.
 import pandas as pd
 
 from src.gold.optimal_lineup import (
+    apply_specialist_projections,
     backfill_unprojected,
     bench_rows,
     flag_close_calls,
@@ -33,7 +34,7 @@ def roster_ids(*rows: dict) -> pd.DataFrame:
 
 
 def projections(*rows: dict) -> pd.DataFrame:
-    return pd.DataFrame(rows, columns=["player_id", "sleeper_points"])
+    return pd.DataFrame(rows, columns=["player_id", "points"])
 
 
 def missing(*rows: dict) -> pd.DataFrame:
@@ -80,7 +81,7 @@ def test_player_with_a_projection_becomes_a_candidate():
     candidates, missing = split_by_projection(
         roster_ids({"league_key": "sleeper", "platform_player_id": "100", "player_name": "A Back",
                     "position": "RB", "player_id": "00-1111"}),
-        projections({"player_id": "00-1111", "sleeper_points": 12.5}),
+        projections({"player_id": "00-1111", "points": 12.5}),
     )
 
     assert candidates == [("00-1111", "RB", 12.5)]
@@ -287,3 +288,35 @@ def test_backfilled_starter_is_not_also_listed_as_unresolved_bench():
     )
 
     assert rows.empty
+
+
+def weekly(*rows) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["player_id", "week", "position", "sleeper_points"])
+
+
+def specialists(*rows) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["player_id", "week", "position", "projected_points"])
+
+
+def test_model_replaces_sleepers_kicker_number_in_the_weeks_it_covers():
+    out = apply_specialist_projections(
+        weekly(("boswell", 15, "K", 7.78), ("boswell", 17, "K", 7.5), ("qb", 15, "QB", 18.0)),
+        specialists(("boswell", 15, "K", 7.9), ("stevens", 15, "K", 8.4), ("dickson", 15, "P", 10.5)),
+    )
+    rows = {(r.player_id, r.week): (r.points, r.projection_source) for r in out.itertuples()}
+    assert rows == {
+        ("boswell", 15): (7.9, "vegas_model"),
+        ("stevens", 15): (8.4, "vegas_model"),
+        ("dickson", 15): (10.5, "vegas_model"),
+        ("boswell", 17): (7.5, "sleeper"),
+        ("qb", 15): (18.0, "sleeper"),
+    }
+
+
+def test_kicker_the_model_skips_does_not_fall_back_to_sleepers_number():
+    # Mixing the two scales inside one week would rank them against each other.
+    out = apply_specialist_projections(
+        weekly(("bye_kicker", 15, "K", 8.0)),
+        specialists(("stevens", 15, "K", 8.4)),
+    )
+    assert out["player_id"].tolist() == ["stevens"]

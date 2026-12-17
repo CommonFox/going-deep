@@ -3,6 +3,10 @@ starting lineup per (league, week) — issue #89, under the lineup-optimizer epi
 
 Pure warehouse-to-warehouse Python/SQL — no fetch step, no network. Built from `my_roster` (#88),
 `weekly_projections` (#80) and `league_settings`, with `fill_lineup` (#87) doing the actual seating.
+Kickers and punters are ranked on `kicker_punter_weekly` (the in-house Vegas-line model) in every
+week it covers, and on `weekly_projections` only where no betting line exists yet; `projection_source`
+says which a starter's number is.
+
 Writes two tables: `optimal_lineup` (one row per starting slot) and `optimal_lineup_bench` (one row
 per rostered player who didn't start that week, `projected_points` null when he had no projection
 to compare — the lineup-optimizer page's bench section, #90).
@@ -24,9 +28,9 @@ reaches the "missing a projection" report below instead of silently vanishing.
 
 ## Missing a week's projection is reported, never zeroed
 
-A rostered player who resolves to a real `player_id` can still have no `weekly_projections` row for
-a given week — on a bye, or (every week, for the ESPN league's punter) a position no weekly source
-in this warehouse prices at all; see `weekly_projections.py`, which nothing here adds coverage for.
+A rostered player who resolves to a real `player_id` can still have no projection for a given week —
+on a bye, or (for a punter) a week with no betting lines yet, since only the in-house model prices
+punters.
 Either way, defaulting him to 0 points would let `fill_lineup` correctly bench him, but for the
 *wrong* reason: a real 0 is a should-not-start signal, and a missing signal is not one. So a player
 with no row for the week is pulled out of that week's candidate pool entirely, rather than handed to
@@ -37,8 +41,8 @@ with no row for the week is pulled out of that week's candidate pool entirely, r
 Pulling every unprojected player out of the candidate pool is right when it leaves `fill_lineup`
 something to rank; it's wrong when it leaves a dedicated slot with *no* candidate at all, because
 that isn't a sit/start call — there's no alternative to weigh, projected or not. The ESPN league's
-punter is the standing example: every week, no source prices him, so the pool `fill_lineup` sees for
-`P` is always empty and `P1` always comes back `None`, even though a punter is rostered. Once
+punter is the standing example: in a week with no betting lines yet, no source prices him, so
+`fill_lineup` sees an empty `P` pool and `P1` would come back `None` though a punter is rostered. Once
 `fill_lineup` has taken its pass, `backfill_unprojected` seats any dedicated slot still empty from
 the unprojected roster players at that exact position — never `FLEX`/`SUPERFLEX`, where more than
 one position could fill the slot and picking one really would be a guess. A backfilled slot keeps a
@@ -78,6 +82,7 @@ _CLOSE_CALL_MARGIN_POINTS = 3.0
 _OUTPUT_COLUMNS = [
     "league_key", "season", "week", "slot", "player_id", "player_name", "projected_points",
     "is_close_call", "bench_player_id", "bench_player_name", "bench_projected_points",
+    "projection_source",
 ]
 
 _BENCH_OUTPUT_COLUMNS = [
@@ -101,6 +106,32 @@ def resolve_player_ids(roster: pd.DataFrame, identity: pd.DataFrame) -> pd.DataF
     return pd.concat(resolved, ignore_index=True)
 
 
+def apply_specialist_projections(
+    projections: pd.DataFrame, specialists: pd.DataFrame,
+) -> pd.DataFrame:
+    """One league's weekly points with the in-house kicker and punter numbers swapped in.
+
+    `projections` is `weekly_projections` (`player_id`, `week`, `position`, `sleeper_points`) and
+    `specialists` is `kicker_punter_weekly` (`player_id`, `week`, `position`, `projected_points`).
+    Returns `player_id`, `week`, `points` and `projection_source`. In a (week, position) the model
+    covers, every Sleeper row for that position is dropped, including players the model skips: the
+    two are not on one scale, so ranking one against the other would be meaningless. Weeks with no
+    betting lines yet keep Sleeper's numbers.
+    """
+    covered = set(zip(specialists["week"], specialists["position"]))
+    keep = [key not in covered for key in zip(projections["week"], projections["position"])]
+    sleeper = projections[keep].rename(columns={"sleeper_points": "points"})
+    model = specialists.rename(columns={"projected_points": "points"})
+    columns = ["player_id", "week", "points"]
+    return pd.concat(
+        [
+            sleeper[columns].assign(projection_source="sleeper"),
+            model[columns].assign(projection_source="vegas_model"),
+        ],
+        ignore_index=True,
+    )
+
+
 def split_by_projection(
     roster_ids: pd.DataFrame, projections: pd.DataFrame,
 ) -> tuple[list[Player], pd.DataFrame]:
@@ -108,8 +139,8 @@ def split_by_projection(
     seat them on this week.
 
     `roster_ids` is one league's roster with a `player_id` column (`resolve_player_ids`'s output,
-    `None` where unresolved); `projections` is `weekly_projections` cut to `player_id`/
-    `sleeper_points` for that league's scoring basis and one week. A roster row is a candidate only
+    `None` where unresolved); `projections` is `player_id`/`points` for that league and one week
+    (`apply_specialist_projections`'s output). A roster row is a candidate only
     if it resolved to a real `player_id` *and* that `player_id` has a projection this week — either
     gap reads identically to a drafter (nothing to start him on), so both land in the same missing
     frame rather than one of them silently becoming a 0.
@@ -118,7 +149,7 @@ def split_by_projection(
     `position` so `backfill_unprojected` can still seat a resolved player into a slot with no other
     candidate, without a second pass back through the roster.
     """
-    points_by_id = dict(zip(projections["player_id"], projections["sleeper_points"]))
+    points_by_id = dict(zip(projections["player_id"], projections["points"]))
 
     candidates: list[Player] = []
     missing_rows = []
@@ -255,6 +286,8 @@ def _week_rows(
     rows = flag_close_calls(assignment, candidates)
 
     names = dict(zip(league_roster["player_id"], league_roster["player_name"]))
+    sources = dict(zip(week_projections["player_id"], week_projections["projection_source"]))
+    rows["projection_source"] = rows["player_id"].map(sources)
     rows["player_name"] = rows["player_id"].map(names)
     rows["bench_player_name"] = rows["bench_player_id"].map(names)
     rows["league_key"] = league_key
@@ -274,7 +307,13 @@ def build_optimal_lineup() -> None:
         "SELECT player_id, ANY_VALUE(sleeper_id) AS sleeper_id, ANY_VALUE(espn_id) AS espn_id "
         "FROM draft_board GROUP BY player_id"
     )
-    projections = q("SELECT player_id, season, week, scoring, sleeper_points FROM weekly_projections")
+    projections = q(
+        "SELECT player_id, season, week, scoring, position, sleeper_points FROM weekly_projections"
+    )
+    specialists = q(
+        "SELECT league_key, player_id, season, week, position, projected_points "
+        "FROM kicker_punter_weekly"
+    )
     roster_ids = resolve_player_ids(roster, identity)
 
     lineup_frames = []
@@ -289,9 +328,12 @@ def build_optimal_lineup() -> None:
         superflex = int(league["superflex_slots"])
 
         league_roster = roster_ids[roster_ids["league_key"] == league_key]
-        league_projections = projections[
-            (projections["season"] == season) & (projections["scoring"] == scoring)
-        ]
+        league_projections = apply_specialist_projections(
+            projections[(projections["season"] == season) & (projections["scoring"] == scoring)],
+            specialists[
+                (specialists["season"] == season) & (specialists["league_key"] == league_key)
+            ],
+        )
 
         for week in sorted(league_projections["week"].unique()):
             rows, missing, bench = _week_rows(

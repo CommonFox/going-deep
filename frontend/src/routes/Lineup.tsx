@@ -231,6 +231,12 @@ export function Lineup() {
 
       <section className={styles.section}>
         <h2>Starters</h2>
+        {starters.some((row) => row.projection_source === 'vegas_model') && (
+          <p className={styles.caption}>
+            Kicker and punter points come from the betting lines and kickoff temperature, not the
+            player’s recent scores.
+          </p>
+        )}
         <div className={styles.layout}>
           <DataTable
             columns={starterColumns}
