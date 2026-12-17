@@ -84,14 +84,6 @@ function gamescriptLean(value: string | null | undefined): DetailField {
   return { label, value: GAMESCRIPT_LABELS[value] ?? value }
 }
 
-// FantasyPros contributes a positional rank, not a points total (weekly_player_context.py's own
-// docstring), so it reads as "WR12" rather than a points figure the way Sleeper/ESPN do.
-function fantasyProsRank(position: string | null | undefined, posRank: number | null | undefined): DetailField {
-  const label = 'FantasyPros'
-  if (posRank == null || position == null) return { label, value: UNKNOWN, tone: 'unknown' }
-  return { label, value: `${position}${posRank}` }
-}
-
 // #163: the same formatter backs the Lineup table's rank/tier column (lineupColumns.tsx) and this
 // panel's own field below, so the two can never disagree on one player/week. `weekly_position_rank`
 // is nulled by weekly_player_context.py itself for a player with no projection that week — "last
@@ -148,7 +140,9 @@ export function buildDetailSections(
       fields: [
         points(row?.sleeper_points, 'Sleeper'),
         points(row?.espn_points, 'ESPN'),
-        fantasyProsRank(row?.position, row?.fantasypros_pos_rank),
+        // FantasyPros contributes a positional rank, not a points total, and the export already
+        // carries it position-prefixed ("WR12", FantasyPros' own pos_rank), so it shows as given.
+        text(row?.fantasypros_pos_rank, 'FantasyPros'),
         points(row?.points_gap, 'Source gap'),
       ],
     },
