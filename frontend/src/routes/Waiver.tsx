@@ -147,6 +147,13 @@ export function Waiver() {
         Week {week} · {season} season
       </p>
 
+      {bids && (
+        <p className="caption">
+          League FAAB compares this season&rsquo;s claims at the same position, matched on
+          today&rsquo;s rest-of-season projection within 25%. Past bids are facts, not advice.
+        </p>
+      )}
+
       <div className={styles.filters}>
         <div className={styles.positionFilter}>
           {POSITIONS.map((position) => (

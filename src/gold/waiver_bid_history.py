@@ -15,8 +15,8 @@ A claim is comparable to a free agent when it is for a player at the same positi
 rest-of-season points (`ros_points`) fall within `BAND_FRACTION` either side of the free agent's,
 ends inclusive. `ros_points` only holds today's figure, not the one at the moment a claim was
 processed, so a past claim is placed by what its player is projected to score from now on: an
-approximation that drifts as the season goes on, and the reason the detail panel prints the band
-used rather than just the results.
+approximation that drifts as the season goes on, which is why the Sleeper Waiver page says so in
+a line above the table.
 
 Winning and failed claims are kept apart on purpose: a failed bid is not a price paid, so it counts
 toward `failed_count` and never enters the median or range. A free agent with no winning claim in
@@ -52,6 +52,11 @@ def unpivot_sleeper_claims(transactions: pd.DataFrame) -> pd.DataFrame:
     """One row per (waiver claim, player claimed): `transaction_id`, `status` ('complete' or
     'failed'), `bid` and `platform_player_id`. Rows that are not bids — free-agent adds, trades, a
     claim with no recorded bid, any other status — are left out."""
+    # json_normalize only creates `settings.waiver_bid` once some transaction carries a settings
+    # object, so a season of free-agent adds alone has no such column — no claims, not an error
+    # that would abort the rest of the build.
+    if "settings.waiver_bid" not in transactions.columns:
+        return pd.DataFrame(columns=_CLAIM_COLUMNS)
     claims = transactions[
         (transactions["type"] == "waiver")
         & transactions["status"].isin(["complete", "failed"])
