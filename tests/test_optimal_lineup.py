@@ -8,6 +8,7 @@ checked by hand.
 
 import pandas as pd
 
+from src.gold.lineup_fill import fill_lineup
 from src.gold.optimal_lineup import (
     apply_specialist_projections,
     backfill_unprojected,
@@ -115,6 +116,36 @@ def test_player_with_unresolved_id_is_reported_not_zeroed():
     assert candidates == []
     assert missing["player_name"].tolist() == ["Deep Bench"]
     assert pd.isna(missing["player_id"].iloc[0])
+
+
+# Sleeper's own label for a team defense, 'DEF', rides through my_roster unchanged, while every
+# league's defense slot is keyed 'DST' (league_settings.dst_slots). A projected Sleeper defense
+# still starts in DST1, as the ESPN league's D/ST does.
+def test_sleeper_def_roster_row_starts_in_the_dst_slot():
+    candidates, _ = split_by_projection(
+        roster_ids({"league_key": "sleeper", "platform_player_id": "NO", "player_name": "NO",
+                    "position": "DEF", "player_id": "NO"}),
+        projections({"player_id": "NO", "points": 5.52}),
+    )
+
+    assignment, total = fill_lineup(candidates, {"DST": 1}, 0, 0)
+
+    assert assignment == {"DST1": "NO"}
+    assert total == 5.52
+
+
+# The same defense with no projection this week is the only candidate for DST1, so it is backfilled
+# there exactly as the ESPN league's unprojected D/ST would be.
+def test_unprojected_sleeper_def_is_backfilled_into_the_dst_slot():
+    _, missing = split_by_projection(
+        roster_ids({"league_key": "sleeper", "platform_player_id": "NO", "player_name": "NO",
+                    "position": "DEF", "player_id": "NO"}),
+        projections(),
+    )
+
+    assignment = backfill_unprojected({"DST1": None}, {"DST": 1}, missing)
+
+    assert assignment == {"DST1": "NO"}
 
 
 # 7. A starter with no bench player eligible for his slot at all is never a close call.
