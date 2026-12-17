@@ -21,8 +21,9 @@ network access of their own.
 
 ## Data sources (`src/silver/`)
 
-- `src/silver/nfl_data.py` — nflverse data via `nfl_data_py`: weekly stats, schedules, rosters,
-  snap counts, injuries, seasonal data, depth charts, player bios, Next Gen Stats, FTN charting
+- `src/silver/nfl_data.py` — nflverse data, via `nfl_data_py` or, where its 0.3.3 release asks
+  for a retired or dead path, straight from nflverse's release files: weekly stats, schedules,
+  rosters, snap counts, injuries, seasonal data, depth charts, player bios, Next Gen Stats, FTN charting
   data, PFR advanced pass/rush stats, and a cross-platform player ID crosswalk. Most feeds are a
   record of games already played and stop at the last completed season, but schedules, depth-chart
   snapshots and rosters all describe a season *before* it's played — the schedule is published in

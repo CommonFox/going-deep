@@ -134,9 +134,31 @@ def load_weekly_stats(raw_path: Path) -> None:
     _load_parquet_to_table(raw_path, "weekly_stats")
 
 
+# nfl_data_py 0.3.3's import_schedules and import_weekly_rosters both read the schedule from
+# habitatring.com/games.csv, which now 404s. nflverse publishes the same file as a release
+# asset: same 46 columns, and read_csv gives them the same dtypes, so the raw archive keeps its
+# shape. The release's parquet copy is not a drop-in: it stores season/week as int32 and
+# espn/old_game_id as strings.
+_SCHEDULES_URL = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv"
+
+_WEEKLY_ROSTERS_URL = (
+    "https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/"
+    "roster_weekly_{season}.parquet"
+)
+
+
+def _read_schedules(seasons: list[int]) -> pd.DataFrame:
+    """Every game in the given seasons, filtered as import_schedules did.
+
+    The index is kept, as it was there, so the archive keeps its `__index_level_0__` column.
+    """
+    df = pd.read_csv(_SCHEDULES_URL)
+    return df[df["season"].isin(seasons)]
+
+
 def fetch_schedules(seasons: list[int]) -> Path:
     """Fetch game schedules for the given seasons and save raw to parquet."""
-    df = nfl.import_schedules(seasons)
+    df = _read_schedules(seasons)
     return _save_raw(df, f"schedules_{_seasons_label(seasons)}")
 
 
@@ -145,8 +167,35 @@ def load_schedules(raw_path: Path) -> None:
 
 
 def fetch_rosters(seasons: list[int]) -> Path:
-    """Fetch weekly rosters for the given seasons and save raw to parquet."""
-    df = nfl.import_weekly_rosters(seasons)
+    """Fetch weekly rosters for the given seasons and save raw to parquet.
+
+    Read from the release directly rather than through import_weekly_rosters, which reads the dead
+    schedule URL (see _SCHEDULES_URL), but post-processed the way it did so the raw archive keeps
+    its shape: gsis_id/full_name renamed to player_id/player_name, and an `age` column, in years on
+    the team's game day that week, which src/gold/punters.py reads.
+    """
+    df = pd.concat(
+        [pd.read_parquet(_WEEKLY_ROSTERS_URL.format(season=season)) for season in sorted(seasons)],
+        ignore_index=True,
+    )
+    df["birth_date"] = pd.to_datetime(df["birth_date"])
+    df = df.rename(columns={"gsis_id": "player_id", "full_name": "player_name"})
+
+    schedules = _read_schedules(seasons)
+    game_days = pd.concat(
+        [
+            schedules[["season", "week", "gameday", side]].rename(columns={side: "team"})
+            for side in ("home_team", "away_team")
+        ]
+    )
+    # A left merge keeps the roster's row order, so its result lines up with `df` row for row.
+    roster_game_days = pd.to_datetime(
+        df[["season", "week", "team"]]
+        .merge(game_days, on=["season", "week", "team"], how="left")["gameday"]
+        .set_axis(df.index)
+    )
+    df["age"] = ((roster_game_days - df["birth_date"]).dt.days / 365.25).round(3)
+
     # nflverse published jersey_number/draft_number as strings in some seasons and floats in
     # others; concatenated across seasons that's a mixed-type object column, which fastparquet
     # can't serialize. Coercing to a single numeric type resolves it without touching other columns.
