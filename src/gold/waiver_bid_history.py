@@ -12,7 +12,7 @@ rows here (the export therefore has no ESPN file, which the page reads as "not a
 ## Comparable claim
 
 A claim is comparable to a free agent when it is for a player at the same position whose
-rest-of-season points (`ros_points`) fall within `BAND_FRACTION` either side of the free agent's,
+rest-of-season points (`ros_points`) fall within `BAND_FRACTION` of its size either side of the free agent's,
 ends inclusive. `ros_points` only holds today's figure, not the one at the moment a claim was
 processed, so a past claim is placed by what its player is projected to score from now on: an
 approximation that drifts as the season goes on, which is why the Sleeper Waiver page says so in
@@ -89,7 +89,10 @@ def summarize_comparable_bids(
         if pd.isna(ros):
             summaries.append({column: None for column in _SUMMARY_COLUMNS})
             continue
-        low, high = ros * (1 - band_fraction), ros * (1 + band_fraction)
+        # abs(): ros_points is projection minus points scored, so it is negative for a player who
+        # has outscored his projection, and ros * (1 - f) would then sit above ros * (1 + f).
+        spread = band_fraction * abs(ros)
+        low, high = ros - spread, ros + spread
         comparable = placed[
             (placed["position"] == candidate["position"])
             & (placed["ros_points"] >= low) & (placed["ros_points"] <= high)
