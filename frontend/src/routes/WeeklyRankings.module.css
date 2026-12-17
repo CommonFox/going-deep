@@ -1,0 +1,227 @@
+.page {
+  min-width: 0;
+}
+
+.section {
+  margin-bottom: calc(var(--space) * 5);
+}
+
+/* The strip scrolls inside itself so a 16-game week never widens the page. */
+.strip {
+  display: flex;
+  gap: calc(var(--space) * 2);
+  overflow-x: auto;
+  padding-bottom: calc(var(--space) * 2);
+}
+
+.gameCard {
+  flex: 0 0 auto;
+  min-width: calc(var(--space) * 36);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 1);
+  padding: calc(var(--space) * 2) calc(var(--space) * 3);
+  background: var(--bg-muted);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gameCard[aria-pressed='true'],
+.chip[aria-pressed='true'],
+.button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.gameTime,
+.gameMeta {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.gameTeams {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: calc(var(--space) * 4);
+  font-size: var(--text-sm);
+}
+
+.gameTeams span:nth-child(even) {
+  text-align: right;
+}
+
+.gamePanel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space) * 60)), 1fr));
+  gap: calc(var(--space) * 3);
+  margin-top: calc(var(--space) * 3);
+}
+
+.teamPanel {
+  padding: calc(var(--space) * 3);
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.teamPanel h2 {
+  font-size: var(--text-md);
+  margin-bottom: calc(var(--space) * 2);
+}
+
+.teamFacts,
+.teamFacts .dvpRow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: calc(var(--space) * 1) calc(var(--space) * 3);
+  margin: 0 0 calc(var(--space) * 3);
+  font-size: var(--text-sm);
+}
+
+.teamFacts .dvpRow {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.teamFacts dt {
+  color: var(--ink-muted);
+}
+
+.teamFacts dd {
+  margin: 0;
+  text-align: right;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(var(--space) * 3) calc(var(--space) * 5);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 1.5);
+}
+
+.chip,
+.button,
+.input,
+.result {
+  background: var(--bg-muted);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: calc(var(--space) * 1.5) calc(var(--space) * 3);
+}
+
+.chip,
+.button,
+.result {
+  cursor: pointer;
+}
+
+.button:disabled,
+.result:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.search {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 calc(var(--space) * 50);
+  max-width: calc(var(--space) * 90);
+}
+
+.input {
+  width: 100%;
+}
+
+.results {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  margin: calc(var(--space) * 1) 0 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.result {
+  width: 100%;
+  border: none;
+  text-align: left;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+}
+
+.status {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.layout {
+  display: grid;
+  gap: calc(var(--space) * 4);
+  align-items: start;
+  min-width: 0;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 2);
+  min-width: 0;
+}
+
+.rail h2 {
+  font-size: var(--text-md);
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+
+.removeList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 1.5);
+}
+
+.tag {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.tag[data-tag='mine'] {
+  color: var(--accent);
+}
+
+.tag[data-tag='free_agent'] {
+  color: var(--good);
+}
+
+/* Same breakpoint Lineup's rail uses (#182): beside the table above 900px, below it after. */
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  }
+}
