@@ -1,6 +1,7 @@
 /** `weekly_player_context` (src/gold/weekly_player_context.py), shaped into the four
  * `DetailSection`s #161 asks for — Projections, Matchup & environment, Role trend, Outcome rates —
- * for the `DetailPanel` on the Lineup page's starter and bench rows.
+ * for the `DetailPanel` on the Lineup page's starter and bench rows and, through
+ * `buildCompareSections`, the Weekly Rankings compare rail.
  *
  * Every field is built through one of the formatters below rather than inline, so the `== null`
  * check (never truthiness — a real `0` share or a `false` `is_starter` is data, not a miss) and the
@@ -70,7 +71,7 @@ function bool(value: boolean | null | undefined, label: string): DetailField {
 // `game_environment.py`'s five fixed buckets for `gamescript_lean`. A value outside this set (there
 // isn't one today, but the CASE that produces it lives in a different module) passes through as-is
 // rather than disappearing, so a future bucket shows up as its own raw name instead of going blank.
-const GAMESCRIPT_LABELS: Record<string, string> = {
+export const GAMESCRIPT_LABELS: Record<string, string> = {
   big_favorite: 'Big favorite',
   favorite: 'Favorite',
   pick_em: "Pick 'em",
@@ -294,9 +295,9 @@ export function defaultSelectedBenchId(
   return bench.find((row) => row.player_id)?.player_id ?? null
 }
 
-// The fields `buildDetailSections` tones, and which direction favors a player — the same set and
-// directions as the pairwise close-call tagging above, so a compare rail and a close call can
-// never disagree about what "better" means for a field.
+// The fields `buildDetailSections` tones, and which direction favors a player. This is a hand
+// copy of its `toned()` calls: a field toned there must be added here too, or the compare rail
+// silently never tags it.
 const COMPARE_FIELDS: [keyof WeeklyPlayerContextRow, ToneDirection][] = [
   ['game_implied_team_total', 'higher'],
   ['dvp_vs_league_avg_zscore', 'higher'],
@@ -323,7 +324,7 @@ export function buildCompareSections(
   checked: WeeklyPlayerContextRow[],
 ): DetailSection[] {
   const others = checked.filter((other) => other.player_id !== row.player_id)
-  if (others.length === 0) return buildDetailSections(row)
+  if (others.length === 0) return retitled(buildDetailSections(row))
 
   const bestOfOthers: Record<string, number | null> = {}
   for (const [key, direction] of COMPARE_FIELDS) {
@@ -333,5 +334,13 @@ export function buildCompareSections(
     bestOfOthers[key] =
       values.length === 0 ? null : direction === 'higher' ? Math.max(...values) : Math.min(...values)
   }
-  return buildDetailSections(row, { ...row, ...bestOfOthers })
+  return retitled(buildDetailSections(row, { ...row, ...bestOfOthers }))
+}
+
+// 'Matchup' is reserved vocabulary (CONTEXT.md): the compare rail calls that section 'Game'.
+// Lineup's own panel keeps the older title.
+function retitled(sections: DetailSection[]): DetailSection[] {
+  return sections.map((section) =>
+    section.title === 'Matchup & environment' ? { ...section, title: 'Game' } : section,
+  )
 }

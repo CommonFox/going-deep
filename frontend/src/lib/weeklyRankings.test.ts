@@ -1,5 +1,4 @@
-/** Test cases enumerated before `weeklyRankings.ts` was written, for the Weekly Rankings page
- * (modeled on thefantasyfootballadvice.com/week/weekly-rankings; plan GOD-9, part 1). Every figure
+/** Cases for the Weekly Rankings page logic in `weeklyRankings.ts`. Every figure
  * is built from `weekly_player_context`-shaped rows only — no new warehouse table.
  *
  * Game strip (`buildGames`):
@@ -222,7 +221,7 @@ describe('filterRows', () => {
     row({ player_id: 'dst', position: 'DST', team: 'DEN', game_opponent: 'KC' }),
     row({ player_id: 'p', position: 'P', team: 'KC', game_opponent: 'DEN' }),
   ]
-  const none = { position: 'ALL', gameKey: null, team: null, query: '' }
+  const none = { position: 'ALL', gameKey: null, team: null }
   const ids = (r: WeeklyPlayerContextRow[]) => r.map((x) => x.player_id)
 
   it('ALL keeps everyone (8)', () => {
@@ -353,7 +352,7 @@ describe('rankingsCsv', () => {
     const tags = new Map<string, RosterTag>([['a', 'mine'], ['b', 'rostered']])
     const csv = rankingsCsv(rows, new Map([['a', 1]]), tags)
     expect(csv.split('\n')).toEqual([
-      'Rank,Player,Team,Pos,Opp,DvP rank,Sleeper,ESPN,FantasyPros,Pos rank / tier,Roster',
+      'Rank,Player,Team,Pos,Opp,Defense vs. position,Sleeper,ESPN,FantasyPros,Pos rank / tier,Roster',
       '1,Amon-Ra St. Brown,DET,WR,CHI,12,15.25,,WR3,WR3 · tier 1,Mine',
       ',"Odd, ""Name""",KC,TE,DEN,,,,,,Rostered',
     ])
@@ -378,7 +377,7 @@ describe('buildCompareSections', () => {
 
   it('tags neither of two players tied for best (18)', () => {
     const tone = (r: WeeklyPlayerContextRow) =>
-      field(buildCompareSections(r, [a, b, c]), 'Matchup & environment', 'Implied team total').tone
+      field(buildCompareSections(r, [a, b, c]), 'Game', 'Implied team total').tone
     expect(tone(a)).toBeUndefined()
     expect(tone(b)).toBeUndefined()
   })
@@ -399,6 +398,10 @@ describe('buildCompareSections', () => {
   })
 
   it('is the plain single-row panel for one player (21)', () => {
-    expect(buildCompareSections(a, [a])).toEqual(buildDetailSections(a))
+    const plain = buildDetailSections(a).map((s) =>
+      s.title === 'Matchup & environment' ? { ...s, title: 'Game' } : s,
+    )
+    expect(buildCompareSections(a, [a])).toEqual(plain)
+    expect(buildCompareSections(a, [a]).map((s) => s.title)).not.toContain('Matchup & environment')
   })
 })

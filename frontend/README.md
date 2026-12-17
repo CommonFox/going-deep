@@ -17,3 +17,4 @@ npm run test    # vitest
 stale) against fixture data — the place to eyeball a theme or component change. See #127.
 
 `/lineup` is the real lineup optimizer (#128). `/waiver` is the real waiver board (#129).
+`/weekly-rankings` ranks every player projected this week, with a game strip and a compare rail.

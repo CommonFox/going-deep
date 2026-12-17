@@ -7,6 +7,7 @@
  * Deliberately no "start/sit" verdict anywhere here: rank and tier only (roadmap #136). */
 
 import type { WeeklyPlayerContextRow } from './fixtures'
+import { weeklyRankTier } from './playerDetail'
 
 export const POSITION_CHIPS = ['ALL', 'QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DST', 'P'] as const
 export const FLEX_POSITIONS: readonly string[] = ['RB', 'WR', 'TE']
@@ -17,7 +18,6 @@ export type Availability = 'free_agent' | 'on_waivers'
 
 export interface GameSide {
   team: string
-  opponent: string
   impliedTotal: number | null
   gamescriptLean: string | null
   /** The dvp_rank this team's players face, per position — the opposing defense's rank. */
@@ -63,7 +63,7 @@ export function buildGames(rows: WeeklyPlayerContextRow[]): Game[] {
   const games: Game[] = []
   for (const [key, teams] of byGame) {
     const [a, b] = key.split('@')
-    const side = (team: string, opponent: string): GameSide => {
+    const side = (team: string): GameSide => {
       const teamRows = teams.get(team) ?? []
       const dvpRanks: Record<string, number | null> = {}
       for (const row of teamRows) {
@@ -71,13 +71,12 @@ export function buildGames(rows: WeeklyPlayerContextRow[]): Game[] {
       }
       return {
         team,
-        opponent,
         impliedTotal: firstNonNull(teamRows.map((r) => r.game_implied_team_total)),
         gamescriptLean: firstNonNull(teamRows.map((r) => r.game_gamescript_lean)),
         dvpRanks,
       }
     }
-    const sides: [GameSide, GameSide] = [side(a, b), side(b, a)]
+    const sides: [GameSide, GameSide] = [side(a), side(b)]
     const [first, second] = sides
     const both = first.impliedTotal != null && second.impliedTotal != null
     const kickoff = firstNonNull([...teams.values()].flat().map((r) => r.game_kickoff))
@@ -104,11 +103,9 @@ export interface RankingFilter {
   position: string
   gameKey: string | null
   team: string | null
-  query: string
 }
 
 export function filterRows(rows: WeeklyPlayerContextRow[], filter: RankingFilter): WeeklyPlayerContextRow[] {
-  const query = filter.query.trim().toLowerCase()
   return rows.filter((row) => {
     if (filter.position === 'FLEX') {
       if (!FLEX_POSITIONS.includes(row.position)) return false
@@ -121,7 +118,6 @@ export function filterRows(rows: WeeklyPlayerContextRow[], filter: RankingFilter
       }
     }
     if (filter.team != null && row.team !== filter.team) return false
-    if (query && !row.player_name.toLowerCase().includes(query)) return false
     return true
   })
 }
@@ -193,18 +189,15 @@ export function rankingsCsv(
   tags: Map<string, RosterTag>,
 ): string {
   const header = [
-    'Rank', 'Player', 'Team', 'Pos', 'Opp', 'DvP rank', 'Sleeper', 'ESPN', 'FantasyPros',
+    'Rank', 'Player', 'Team', 'Pos', 'Opp', 'Defense vs. position', 'Sleeper', 'ESPN', 'FantasyPros',
     'Pos rank / tier', 'Roster',
   ]
   const lines = rows.map((row) => {
-    const rankTier =
-      row.weekly_position_rank == null || row.weekly_position_tier == null
-        ? null
-        : `${row.position}${row.weekly_position_rank} · tier ${row.weekly_position_tier}`
+    const rankTier = weeklyRankTier(row)
     const tag = tags.get(row.player_id)
     return [
       ranks.get(row.player_id), row.player_name, row.team, row.position, row.game_opponent,
-      row.dvp_rank, row.sleeper_points, row.espn_points, row.fantasypros_pos_rank, rankTier,
+      row.dvp_rank, row.sleeper_points, row.espn_points, row.fantasypros_pos_rank, rankTier === '—' ? null : rankTier,
       tag ? ROSTER_TAG_LABELS[tag] : null,
     ].map(csvCell).join(',')
   })

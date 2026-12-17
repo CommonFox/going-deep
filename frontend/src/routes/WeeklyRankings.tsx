@@ -1,5 +1,4 @@
-/** Weekly Rankings — the first page of the thefantasyfootballadvice.com-style structure (GOD-9
- * part 1): a game strip, position chips, player search into a compare rail, Copy/CSV, and one
+/** Weekly Rankings — a game strip, position chips, player search into a compare rail, Copy/CSV, and one
  * sortable table of every player projected this week.
  *
  * Reads only exports that already exist: `weekly_player_context` for the current (league, season,
@@ -19,7 +18,7 @@ import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
 import { getRowKey } from '../lib/rowKey'
-import { buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
+import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
 import { platformLabel } from '../lib/platform'
 import type { OptimalLineupRow, WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
 import type { BenchRow } from '../lib/lineupColumns'
@@ -52,14 +51,6 @@ type State =
       week: number
     }
 
-const GAMESCRIPT_LABELS: Record<string, string> = {
-  big_favorite: 'Big favorite',
-  favorite: 'Favorite',
-  pick_em: "Pick 'em",
-  underdog: 'Underdog',
-  big_underdog: 'Big underdog',
-}
-
 const NO_ROWS: WeeklyPlayerContextRow[] = []
 const DVP_POSITIONS = ['QB', 'RB', 'WR', 'TE']
 
@@ -68,14 +59,17 @@ function unknown(text = '—') {
 }
 
 function points(value: number | null) {
-  return value == null ? unknown() : value.toFixed(1)
+  return value == null ? unknown() : value.toFixed(2)
 }
 
+// `game_kickoff` is exported as a naive US Eastern wall-clock time (no offset). It is read as UTC
+// and formatted in UTC only so the viewer's own zone never shifts it, then labelled ET.
 function kickoffLabel(kickoff: string | null): string {
   if (!kickoff) return 'Kickoff TBD'
-  const date = new Date(kickoff)
+  const date = new Date(`${kickoff.replace(/Z$/, '')}Z`)
   if (Number.isNaN(date.getTime())) return 'Kickoff TBD'
-  return date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  const label = date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+  return `${label} ET`
 }
 
 function GameCard({ game, selected, onSelect }: { game: Game; selected: boolean; onSelect: () => void }) {
@@ -165,7 +159,7 @@ export function WeeklyRankings() {
     return map
   }, [state, rows])
   const filtered = useMemo(
-    () => filterRows(rows, { position, gameKey: selectedGame, team: onlyTeam, query: '' }),
+    () => filterRows(rows, { position, gameKey: selectedGame, team: onlyTeam }),
     [rows, position, selectedGame, onlyTeam],
   )
   const searchResults = useMemo(
@@ -280,7 +274,8 @@ export function WeeklyRankings() {
     link.href = url
     link.download = `weekly-rankings-${leagueKey}-${season}-w${week}.csv`
     link.click()
-    URL.revokeObjectURL(url)
+    // Revoking right after click() cancels the download in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   return (
@@ -400,12 +395,14 @@ export function WeeklyRankings() {
         {filtered.length === 0 ? (
           <EmptyState message="No players match this filter." />
         ) : (
-          <DataTable
-            columns={columns}
-            rows={filtered}
-            rowKey={(row, index) => getRowKey(row.player_id, row.player_name, row.position, index)}
-            defaultSortKey="rank"
-          />
+          <div className={styles.tableScroll}>
+            <DataTable
+              columns={columns}
+              rows={filtered}
+              rowKey={(row, index) => getRowKey(row.player_id, row.player_name, row.position, index)}
+              defaultSortKey="rank"
+            />
+          </div>
         )}
         <aside className={styles.rail} aria-label="Compare">
           <h2>Compare ({compareRows.length}/{MAX_COMPARE})</h2>

@@ -225,3 +225,10 @@
     grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
   }
 }
+
+/* 12 columns need more than the 481-900px the page has; scrolling here keeps the page itself
+   from scrolling sideways and the table from running under the rail. */
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+}
