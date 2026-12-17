@@ -156,6 +156,15 @@ describe('buildGames', () => {
     expect(game.overUnder).toBe(44.1)
   })
 
+  it('gives a positive spread and the right favorite when the second side leads (2)', () => {
+    const [game] = buildGames([
+      buf({ game_implied_team_total: 17 }),
+      mia({ player_id: 'm1', game_implied_team_total: 23.5 }),
+    ])
+    expect(game.favorite).toBe('MIA')
+    expect(game.spread).toBe(6.5)
+  })
+
   it('has no favorite when the totals are equal (3)', () => {
     const [game] = buildGames([
       buf({ game_implied_team_total: 22 }),
