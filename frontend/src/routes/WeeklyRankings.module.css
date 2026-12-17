@@ -240,3 +240,13 @@
   min-width: 0;
   overflow-x: auto;
 }
+
+/* Without this the cells wrap inside the narrowed table ("RB6 · tier 2" stacked over four
+   lines) instead of letting the container scroll. Below 480px DataTable stacks each row as a
+   card, where wrapping is wanted. */
+@media (min-width: 481px) {
+  .tableScroll th,
+  .tableScroll td {
+    white-space: nowrap;
+  }
+}
