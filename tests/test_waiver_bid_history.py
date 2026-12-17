@@ -172,3 +172,15 @@ def test_unpivot_without_a_bid_column_yields_no_claims():
 
     assert claims.empty
     assert list(claims.columns) == ["transaction_id", "status", "bid", "platform_player_id"]
+
+
+# 14. ROS points are a projection minus points already scored, so they go negative for a player who
+#     has outscored his projection. Band for -4 is +/-25% of its size: -5.0 to -3.0 (low below high),
+#     so a claim at -3.5 is comparable and one at -2.9 is not.
+def test_negative_ros_points_make_a_band_that_still_matches():
+    claims = _claims(("RB", -3.5, "complete", 8.0), ("RB", -2.9, "complete", 50.0))
+
+    row = _summary(_candidate("RB", -4.0), claims)
+
+    assert (row["band_low"], row["band_high"]) == (-5.0, -3.0)
+    assert (row["won_count"], row["bid_median"]) == (1, 8.0)
