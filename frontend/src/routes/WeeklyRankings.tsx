@@ -3,8 +3,8 @@
  *
  * Reads only exports that already exist: `weekly_player_context` for the current (league, season,
  * week) from `current_week.json`, plus `optimal_lineup`/`optimal_lineup_bench` ("Mine") and
- * `waiver_rankings` ("Free agent"/"On waivers") for the roster tag. Scoring follows the platform
- * toggle — there are no format buttons here. Rank and tier only: no start/sit verdict (roadmap
+ * `waiver_rankings` ("Free agent"/"On waivers") for the roster tag. The platform toggle picks the
+ * league's data; every league ranks on Sleeper's projection, like Lineup. No format buttons here. Rank and tier only: no start/sit verdict (roadmap
  * #136), and "defense vs. position", never "matchup" (CONTEXT.md). */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -19,7 +19,6 @@ import { fetchCurrentWeek } from '../lib/currentWeek'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
 import { getRowKey } from '../lib/rowKey'
 import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
-import { platformLabel } from '../lib/platform'
 import type { OptimalLineupRow, WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
 import type { BenchRow } from '../lib/lineupColumns'
 import {
@@ -151,11 +150,11 @@ export function WeeklyRankings() {
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
   const games = useMemo(() => buildGames(rows), [rows])
-  const ranks = useMemo(() => overallRanks(rows, leagueKey), [rows, leagueKey])
+  const ranks = useMemo(() => overallRanks(rows), [rows])
   const tags = useMemo(() => {
-    const map = new Map<string, RosterTag>()
+    const map = new Map<string, RosterTag | null>()
     if (state.status !== 'ready') return map
-    for (const row of rows) map.set(row.player_id, rosterTag(row.player_id, state.mine, state.waivers))
+    for (const row of rows) map.set(row.player_id, rosterTag(row.player_id, row.position, state.mine, state.waivers))
     return map
   }, [state, rows])
   const filtered = useMemo(
@@ -229,7 +228,8 @@ export function WeeklyRankings() {
         key: 'roster',
         header: 'Roster',
         render: (r) => {
-          const tag = tags.get(r.player_id) ?? 'rostered'
+          const tag = tags.get(r.player_id)
+          if (!tag) return unknown()
           return <span className={styles.tag} data-tag={tag}>{ROSTER_TAG_LABELS[tag]}</span>
         },
       },
@@ -282,7 +282,7 @@ export function WeeklyRankings() {
     <div className={styles.page}>
       <h1>Weekly Rankings</h1>
       <p className="mono caption">
-        Week {week} · {season} season · ranked on {platformLabel(leagueKey)} projections
+        Week {week} · {season} season · ranked on Sleeper projections
       </p>
 
       {games.length > 0 && (

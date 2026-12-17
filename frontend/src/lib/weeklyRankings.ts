@@ -138,19 +138,18 @@ export function toggleCompare(ids: string[], id: string): string[] {
   return [...ids, id]
 }
 
-/** The projection the platform toggle ranks on: the league's own source first (ESPN league ->
- * ESPN points), the other as fallback so a player one source missed still ranks. */
-export function projectionFor(row: WeeklyPlayerContextRow, leagueKey: string): number | null {
-  const [preferred, fallback] =
-    leagueKey === 'espn' ? [row.espn_points, row.sleeper_points] : [row.sleeper_points, row.espn_points]
-  return preferred ?? fallback
+/** The projection every league is ranked on: Sleeper's, the basis `weekly_position_rank` (the
+ * Rank / tier column) and Lineup already use, so the two rank columns agree. ESPN's points stay
+ * in their own column; they only stand in here when Sleeper has no projection at all. */
+export function projectionFor(row: WeeklyPlayerContextRow): number | null {
+  return row.sleeper_points ?? row.espn_points
 }
 
 /** Overall rank over the whole week's pool, computed before any chip or game filter so a rank
  * never changes as a filter is clicked. Ties share the better rank (1, 2, 2, 4). */
-export function overallRanks(rows: WeeklyPlayerContextRow[], leagueKey: string): Map<string, number> {
+export function overallRanks(rows: WeeklyPlayerContextRow[]): Map<string, number> {
   const scored = rows
-    .map((row) => ({ id: row.player_id, points: projectionFor(row, leagueKey) }))
+    .map((row) => ({ id: row.player_id, points: projectionFor(row) }))
     .filter((entry): entry is { id: string; points: number } => entry.points != null)
     .sort((a, b) => b.points - a.points)
   const ranks = new Map<string, number>()
@@ -161,12 +160,19 @@ export function overallRanks(rows: WeeklyPlayerContextRow[], leagueKey: string):
   return ranks
 }
 
+// waiver_rankings holds only these positions (`_SKILL_POSITIONS`), so absence from it says nothing
+// about a kicker, defense or punter.
+const WAIVER_POSITIONS: readonly string[] = ['QB', 'RB', 'WR', 'TE']
+
+/** null means unknown: a K/DST/P not on my roster, whose availability no export carries. */
 export function rosterTag(
   playerId: string,
+  position: string,
   mine: Set<string>,
   waivers: Map<string, Availability>,
-): RosterTag {
+): RosterTag | null {
   if (mine.has(playerId)) return 'mine'
+  if (!WAIVER_POSITIONS.includes(position)) return null
   return waivers.get(playerId) ?? 'rostered'
 }
 
@@ -186,7 +192,7 @@ function csvCell(value: string | number | null | undefined): string {
 export function rankingsCsv(
   rows: WeeklyPlayerContextRow[],
   ranks: Map<string, number>,
-  tags: Map<string, RosterTag>,
+  tags: Map<string, RosterTag | null>,
 ): string {
   const header = [
     'Rank', 'Player', 'Team', 'Pos', 'Opp', 'Defense vs. position', 'Sleeper', 'ESPN', 'FantasyPros',

@@ -25,14 +25,16 @@
  * Compare (`toggleCompare`): 12. adds and removes by id; a fifth add is refused (list unchanged).
  *
  * Rank and tag:
- * 13. `projectionFor` follows the platform toggle: the ESPN league ranks on espn_points, Sleeper on
- *     sleeper_points, falling back to the other source when the preferred one is null, null when
- *     both are.
+ * 13. `projectionFor` is sleeper_points for both leagues — the basis weekly_position_rank (the
+ *     Rank / tier column) and Lineup use — falling back to espn_points when Sleeper has none, null
+ *     when neither does.
  * 14. `overallRanks` ranks by that projection descending across the WHOLE pool (not the filtered
  *     one, so a rank never changes when a chip is clicked); ties share a rank; no-projection
  *     players get no rank.
  * 15. `rosterTag`: in my lineup/bench -> mine, even if also on the waiver list; else the waiver
- *     availability (free_agent / on_waivers); else rostered (some other team has them).
+ *     availability (free_agent / on_waivers); else rostered (some other team has them). The waiver
+ *     file holds only QB/RB/WR/TE, so a K, DST or P not on my roster is null (unknown), never a
+ *     guessed Rostered.
  *
  * CSV (`rankingsCsv`): 16. header row then one line per given row in the given order; a name with
  * a comma or quote is quoted/escaped; null cells are empty, not "null".
@@ -281,12 +283,10 @@ describe('toggleCompare', () => {
 
 describe('projectionFor and overallRanks', () => {
   const p = row({ sleeper_points: 14.2, espn_points: 12.8 })
-  it('follows the platform toggle, falling back to the other source (13)', () => {
-    expect(projectionFor(p, 'espn')).toBe(12.8)
-    expect(projectionFor(p, 'sleeper')).toBe(14.2)
-    expect(projectionFor(row({ sleeper_points: 9.1 }), 'espn')).toBe(9.1)
-    expect(projectionFor(row({ espn_points: 7.7 }), 'sleeper')).toBe(7.7)
-    expect(projectionFor(row({}), 'espn')).toBeNull()
+  it('is the Sleeper projection, falling back to ESPN only when Sleeper has none (13)', () => {
+    expect(projectionFor(p)).toBe(14.2)
+    expect(projectionFor(row({ espn_points: 7.7 }))).toBe(7.7)
+    expect(projectionFor(row({}))).toBeNull()
   })
 
   it('ranks the whole pool by projection, ties sharing a rank, null unranked (14)', () => {
@@ -297,7 +297,7 @@ describe('projectionFor and overallRanks', () => {
       row({ player_id: 'd', sleeper_points: 10 }),
       row({ player_id: 'e' }),
     ]
-    const ranks = overallRanks(pool, 'sleeper')
+    const ranks = overallRanks(pool)
     expect(ranks.get('a')).toBe(1)
     expect(ranks.get('b')).toBe(2)
     expect(ranks.get('c')).toBe(2)
@@ -305,13 +305,13 @@ describe('projectionFor and overallRanks', () => {
     expect(ranks.has('e')).toBe(false)
   })
 
-  it('ranks on ESPN points for the ESPN league (13, 14)', () => {
+  it('ranks on Sleeper points even where ESPN points order differently (13, 14)', () => {
     const pool = [
       row({ player_id: 'a', sleeper_points: 20, espn_points: 5 }),
       row({ player_id: 'b', sleeper_points: 10, espn_points: 15 }),
     ]
-    expect(overallRanks(pool, 'espn').get('b')).toBe(1)
-    expect(overallRanks(pool, 'sleeper').get('a')).toBe(1)
+    expect(overallRanks(pool).get('a')).toBe(1)
+    expect(overallRanks(pool).get('b')).toBe(2)
   })
 })
 
@@ -323,11 +323,18 @@ describe('rosterTag', () => {
     ['both', 'free_agent'],
   ])
   it('tags by lineup, then waiver availability, else rostered (15)', () => {
-    expect(rosterTag('mine1', mine, waivers)).toBe('mine')
-    expect(rosterTag('both', mine, waivers)).toBe('mine')
-    expect(rosterTag('fa', mine, waivers)).toBe('free_agent')
-    expect(rosterTag('ow', mine, waivers)).toBe('on_waivers')
-    expect(rosterTag('elsewhere', mine, waivers)).toBe('rostered')
+    expect(rosterTag('mine1', 'WR', mine, waivers)).toBe('mine')
+    expect(rosterTag('both', 'WR', mine, waivers)).toBe('mine')
+    expect(rosterTag('fa', 'WR', mine, waivers)).toBe('free_agent')
+    expect(rosterTag('ow', 'RB', mine, waivers)).toBe('on_waivers')
+    expect(rosterTag('elsewhere', 'TE', mine, waivers)).toBe('rostered')
+  })
+
+  it('is unknown for a K, DST or P not on my roster, but still Mine when it is (15)', () => {
+    for (const position of ['K', 'DST', 'P']) {
+      expect(rosterTag('elsewhere', position, mine, waivers)).toBeNull()
+      expect(rosterTag('mine1', position, mine, waivers)).toBe('mine')
+    }
   })
 })
 
@@ -349,12 +356,12 @@ describe('rankingsCsv', () => {
       }),
       row({ player_id: 'b', player_name: 'Odd, "Name"', position: 'TE', team: 'KC', game_opponent: 'DEN' }),
     ]
-    const tags = new Map<string, RosterTag>([['a', 'mine'], ['b', 'rostered']])
+    const tags = new Map<string, RosterTag | null>([['a', 'mine'], ['b', null]])
     const csv = rankingsCsv(rows, new Map([['a', 1]]), tags)
     expect(csv.split('\n')).toEqual([
       'Rank,Player,Team,Pos,Opp,Defense vs. position,Sleeper,ESPN,FantasyPros,Pos rank / tier,Roster',
       '1,Amon-Ra St. Brown,DET,WR,CHI,12,15.25,,WR3,WR3 · tier 1,Mine',
-      ',"Odd, ""Name""",KC,TE,DEN,,,,,,Rostered',
+      ',"Odd, ""Name""",KC,TE,DEN,,,,,,',
     ])
   })
 })

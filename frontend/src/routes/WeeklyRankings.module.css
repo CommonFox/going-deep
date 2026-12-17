@@ -184,6 +184,9 @@
 }
 
 .rail {
+  /* Below 900px the rail sits above a table of every player, where a checked player's panel
+     would otherwise be hundreds of rows away. */
+  order: -1;
   display: flex;
   flex-direction: column;
   gap: calc(var(--space) * 2);
@@ -223,6 +226,10 @@
 @media (min-width: 900px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  }
+
+  .rail {
+    order: 0;
   }
 }
 
