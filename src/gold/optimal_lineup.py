@@ -26,6 +26,17 @@ A roster row whose platform ID matches nothing on `draft_board` — a deep bench
 crosswalk hasn't caught up with — gets a null `player_id` rather than being dropped, so it still
 reaches the "missing a projection" report below instead of silently vanishing.
 
+## Sleeper's own raw defense label
+
+`my_roster.position` for a Sleeper team defense is Sleeper's own label, `'DEF'`, while every
+league's defense slot is keyed `'DST'` (`league_settings.dst_slots`). `fill_lineup` and
+`backfill_unprojected` both match a player to a dedicated slot by position, so left raw, a Sleeper
+defense never seats: DST1 comes back empty every week and the defense lands on the bench with its
+real points. `split_by_projection` reads `'DEF'` as `'DST'` for both its candidates and its missing
+rows — the same normalization `waiver_pairs.roster_pool` and `drop_candidates` already apply to
+`my_roster`, which itself stays raw. The bench section therefore shows a benched Sleeper defense as
+`DST`, the same label the ESPN league's defense carries on the same page.
+
 ## Missing a week's projection is reported, never zeroed
 
 A rostered player who resolves to a real `player_id` can still have no projection for a given week —
@@ -148,19 +159,22 @@ def split_by_projection(
     `missing` carries `player_id` (null where identity never resolved) alongside `player_name`/
     `position` so `backfill_unprojected` can still seat a resolved player into a slot with no other
     candidate, without a second pass back through the roster.
+
+    Sleeper's raw `'DEF'` is read as `'DST'` on both sides of the split — see the module docstring.
     """
     points_by_id = dict(zip(projections["player_id"], projections["points"]))
 
     candidates: list[Player] = []
     missing_rows = []
     for row in roster_ids.itertuples():
+        position = "DST" if row.position == "DEF" else row.position
         points = points_by_id.get(row.player_id) if pd.notna(row.player_id) else None
         if points is None or pd.isna(points):
             missing_rows.append(
-                {"player_id": row.player_id, "player_name": row.player_name, "position": row.position}
+                {"player_id": row.player_id, "player_name": row.player_name, "position": position}
             )
         else:
-            candidates.append((row.player_id, row.position, float(points)))
+            candidates.append((row.player_id, position, float(points)))
 
     missing = pd.DataFrame(missing_rows, columns=["player_id", "player_name", "position"])
     return candidates, missing
