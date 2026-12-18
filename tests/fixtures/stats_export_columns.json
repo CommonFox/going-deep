@@ -1,0 +1,36 @@
+{
+  "stats_player": [
+    "player_id", "player_name", "position", "team", "season", "games", "qualifies",
+    "fp_std", "fp_half", "fp_ppr", "ppg_std", "ppg_half", "ppg_ppr", "total_tds",
+    "offense_snaps", "snap_share", "targets", "carries", "touches", "targets_pg", "carries_pg",
+    "touches_pg", "pass_att_pg", "target_share", "air_yards_share", "wopr",
+    "passing_epa", "rushing_epa", "receiving_epa", "cpoe", "rush_yoe_per_att", "yac_above_exp",
+    "separation", "racr", "pacr",
+    "receptions", "rec_yards", "rec_tds", "catch_pct", "yards_per_rec", "yards_per_target",
+    "rec_air_yards", "rec_yac", "rec_first_downs", "adot", "drops", "rec_broken_tackles",
+    "rush_yards", "rush_tds", "yards_per_carry", "rush_first_downs", "rush_fumbles_lost",
+    "rush_broken_tackles", "rush_yac_per_att",
+    "completions", "attempts", "comp_pct", "pass_yards", "pass_tds", "ints", "sacks",
+    "yards_per_att", "int_pct", "pass_air_yards", "pass_first_downs", "pressure_pct",
+    "bad_throw_pct", "time_to_throw",
+    "age", "height", "weight", "college", "draft_year", "draft_round", "draft_pick", "experience"
+  ],
+  "stats_team_offense": [
+    "team", "season", "games", "pass_att", "pass_yards", "pass_tds", "ints", "sacks", "rush_att",
+    "rush_yards", "rush_tds", "pass_rate", "yards_per_att", "yards_per_carry", "pass_epa",
+    "rush_epa", "pass_yards_pg", "rush_yards_pg", "pass_tds_pg", "rush_tds_pg",
+    "pass_block_grade", "run_block_grade", "ol_grade", "pressure_rate_allowed",
+    "run_block_ybc_per_att", "wr_grade", "te_grade", "rb_grade", "wr_separation",
+    "wr_yac_over_exp", "te_separation", "te_yac_over_exp", "rb_yoe_per_att"
+  ],
+  "stats_team_defense": [
+    "team", "season", "games",
+    "qb_ppg_std", "qb_ppg_half", "qb_ppg_ppr",
+    "rb_ppg_std", "rb_ppg_half", "rb_ppg_ppr",
+    "wr_ppg_std", "wr_ppg_half", "wr_ppg_ppr",
+    "te_ppg_std", "te_ppg_half", "te_ppg_ppr",
+    "pass_yards_allowed_pg", "rush_yards_allowed_pg", "pass_tds_allowed", "rush_tds_allowed",
+    "takeaway_ints", "sacks", "qb_hits", "tackles_for_loss", "forced_fumbles", "passes_defended",
+    "defensive_tds"
+  ]
+}
