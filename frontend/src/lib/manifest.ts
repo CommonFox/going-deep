@@ -37,6 +37,20 @@ export interface Manifest {
 /** The one manifest shape this build of the app can read; src/export/build.py's SCHEMA_VERSION. */
 export const SUPPORTED_SCHEMA_VERSION = 2;
 
+const isList = (value: unknown, entry: (item: unknown) => boolean) =>
+  Array.isArray(value) && value.every(entry);
+const isKey = (item: unknown) =>
+  typeof item === 'object' &&
+  item !== null &&
+  typeof (item as CurrentWeekEntry).league_key === 'string' &&
+  typeof (item as CurrentWeekEntry).season === 'number' &&
+  typeof (item as CurrentWeekEntry).week === 'number';
+
+/** The league a page should use: `selected` while the manifest still has it, else the first one. */
+export function resolveLeague(leagueKeys: string[], selected: string): string {
+  return leagueKeys.includes(selected) ? selected : (leagueKeys[0] ?? '');
+}
+
 /** Returns `raw` as a Manifest, or throws so the app shows its recoverable error rather than
  * blanks, a crash, or requests for `generations/undefined`: a version mismatch is named, and so is
  * the first pointer field a supported-version manifest lacks. */
@@ -49,14 +63,6 @@ export function parseManifest(raw: unknown): Manifest {
     );
   }
   const manifest = raw as Record<string, unknown>;
-  const isList = (value: unknown, entry: (item: unknown) => boolean) =>
-    Array.isArray(value) && value.every(entry);
-  const isObject = (item: unknown): item is Record<string, unknown> => typeof item === 'object' && item !== null;
-  const isKey = (item: unknown) =>
-    isObject(item) &&
-    typeof item.league_key === 'string' &&
-    typeof item.season === 'number' &&
-    typeof item.week === 'number';
   const fields: [string, boolean][] = [
     ['built_at', typeof manifest.built_at === 'string' && !Number.isNaN(Date.parse(manifest.built_at))],
     ['generation', typeof manifest.generation === 'string' && manifest.generation !== ''],
@@ -107,14 +113,17 @@ export async function fetchManifest(): Promise<Manifest> {
     throw new Error('The published manifest is incomplete: available is missing or malformed.');
   }
   const available = legacy.available as AvailableEntry[];
-  const current_week = await fetchExportFile<CurrentWeekEntry[]>('current_week.json');
+  const current_week = await fetchExportFile<unknown>('current_week.json');
+  if (!isList(current_week, isKey)) {
+    throw new Error('The published manifest is incomplete: current_week is missing or malformed.');
+  }
   return {
     built_at: legacy.built_at,
     schema_version: 1,
     generation: null,
     commit: '',
     tables: [...new Set(available.map((entry) => entry.table))],
-    current_week,
+    current_week: current_week as CurrentWeekEntry[],
     available,
   };
 }

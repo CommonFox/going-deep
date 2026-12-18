@@ -150,3 +150,29 @@ def test_build_export_takes_the_week_from_the_sleeper_state_not_the_schedule(tmp
 
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     assert manifest["current_week"] == [{"league_key": "sleeper", "season": 2026, "week": 15}]
+
+
+# 15. The coverage gate and the manifest read the same Sleeper-backed week through one loader, so
+#     the gate checks the week the export will publish (and its as-of override still applies).
+def test_the_gate_and_the_manifest_share_one_week_loader(monkeypatch):
+    import pandas as pd
+
+    from src.export import build, gate
+
+    monkeypatch.setattr(build, "q", lambda sql, params=None: (
+        pd.DataFrame({"week": [15]}) if "sleeper_nfl_state" in sql
+        else pd.DataFrame({"league_key": ["sleeper"], "season": [2026]})
+    ))
+    seen = {}
+    monkeypatch.setattr(gate, "problems", lambda entries, *rest: seen.setdefault("entries", entries) and [])
+    monkeypatch.setattr("src.query.q", lambda sql, params=None: pd.DataFrame(
+        {"season": [], "week": [], "league_key": []}))
+    monkeypatch.setattr(gate.fetch_log, "current_build_id", lambda: None)
+
+    gate.main()
+    assert seen["entries"] == [{"league_key": "sleeper", "season": 2026, "week": 15}]
+
+    monkeypatch.setenv("GOING_DEEP_AS_OF_WEEK", "16")
+    seen.clear()
+    gate.main()
+    assert seen["entries"][0]["week"] == 16

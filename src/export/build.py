@@ -208,6 +208,16 @@ def write_table(table: str, frame) -> list[dict]:
     return available
 
 
+def current_week_from_warehouse() -> list[dict]:
+    """Every league's current-week entry from `sleeper_nfl_state`. The manifest and the coverage
+    gate (`src/export/gate.py`) both read the week through this, so the gate checks the week the
+    export will publish."""
+    return current_week_entries(
+        q("SELECT DISTINCT league_key, season FROM league_settings"),
+        int(q("SELECT week FROM sleeper_nfl_state").iloc[0, 0]),
+    )
+
+
 def assemble_manifest(available: list[dict], built_at: str, commit: str, leagues, state_week: int) -> dict:
     """The manifest document: every table the build is expected to hold, and each league's
     current week from `state_week` (`sleeper_nfl_state`), never from `built_at` or any date."""

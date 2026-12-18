@@ -50,11 +50,10 @@ def problems(
 
 
 def main() -> None:
-    from src.export.build import _current_week_entries
-    from datetime import UTC, datetime
+    from src.export.build import current_week_from_warehouse
     from src.query import q
 
-    entries = _current_week_entries(datetime.now(UTC).date().isoformat())
+    entries = current_week_from_warehouse()
     override = os.environ.get("GOING_DEEP_AS_OF_WEEK")
     if override:
         entries = [{**entry, "week": int(override)} for entry in entries]

@@ -607,11 +607,14 @@ rebuild to the deployed site, and why.
    and holds, through cleanup, the export folder's lock the export build shares. The previous generation is kept after a switch and older
    ones are deleted (about two copies of the export stored). The new frontend still reads the last schema 1 export (flat
    paths, its week from `current_week.json`) until a schema 2 publish succeeds, so deploying it first
-   and then failing a first publish leaves every page readable. A previously deployed frontend does
-   not check the version and ignores the generation: it keeps requesting flat paths but takes the
-   week from a schema 2 manifest, so it can show stale data or request a flat file that does not
-   exist, which is why the new frontend should be deployed before the first schema 2 publish.
-   **One designated publisher per store:** the first publish records its computer's name (or
+   and then failing a first publish leaves every page readable. The cutover is forward-only and has
+   an order: (1) the new frontend is deployed and serving, because a previously deployed frontend
+   does not check the version and ignores the generation, so against a schema 2 manifest it can
+   show stale data or request a flat file that does not exist; (2) any publish by the legacy writer
+   (the flat script from before generations) has finished, because it overwrites the shared flat
+   files without the new lock and writes some tables after the root manifest, so a legacy run
+   landing after the first schema 2 switch is not a safe fallback; (3) only then the first schema 2
+   publish.    **One designated publisher per store:** the first publish records its computer's name (or
    `GOING_DEEP_PUBLISHER`) in the store as `publisher.json`, and a publish from any other computer
    is refused before it writes anything; `python scripts/publish_export.py --designate` hands the
    role over. Worktrees of the designated computer take turns through one per-computer lock. Blobs left at the store root by the earlier flat layout are outside the

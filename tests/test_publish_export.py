@@ -25,8 +25,15 @@ class FakeStore:
         self.fail_on_put = fail_on_put
         self.drop = drop
 
+    def create(self, pathname: str, data: bytes) -> bool:
+        if pathname in self.blobs:
+            return False
+        self.put(pathname, data)
+        return True
+
     def put(self, pathname: str, data: bytes) -> None:
-        if self.fail_on_put is not None and len(self.put_log) + 1 == self.fail_on_put:
+        counted = [n for n in self.put_log if n != "publisher.json"]
+        if pathname != "publisher.json" and self.fail_on_put is not None and len(counted) + 1 == self.fail_on_put:
             raise ConnectionError("upload failed")
         self.put_log.append(pathname)
         if pathname != self.drop:
@@ -111,6 +118,7 @@ def test_failed_upload_partway_leaves_pointer_on_old_generation(tmp_path):
     with pytest.raises(ConnectionError):
         publish.publish_export(tmp_path, store)
 
+    assert any(name.startswith("generations/G2/") for name in store.blobs), "no new file landed first"
     assert store.blobs["manifest.json"] == old_manifest
     assert store.blobs["generations/G1/optimal_lineup/sleeper/2026-15.json"] == b"old"
 
@@ -212,7 +220,7 @@ def test_retry_after_a_partial_failure_completes_without_rewriting_stored_files(
     seed(store, "G1")
     with pytest.raises(ConnectionError):
         publish.publish_export(tmp_path, store)
-    stored = set(store.put_log)
+    stored = set(store.put_log) - {"publisher.json"}
     store.fail_on_put = None
     store.put_log.clear()
 
@@ -377,7 +385,7 @@ def test_the_first_publish_designates_its_computer_and_another_one_is_refused(tm
     store = FakeStore()
     monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-a")
     publish.publish_export(tmp_path, store)
-    assert json.loads(store.blobs["publisher.json"]) == {"publisher": "mac-a"}
+    assert json.loads(store.blobs["publisher.json"])["publisher"] == "mac-a"
 
     write_export(tmp_path, "G3")
     monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-b")
@@ -402,14 +410,15 @@ def test_the_designated_computer_publishes_again_and_a_handover_replaces_it(tmp_
     write_export(tmp_path, "G4")
     monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-b")
     publish.publish_export(tmp_path, store, designate=True)
-    assert json.loads(store.blobs["publisher.json"]) == {"publisher": "mac-b"}
+    assert json.loads(store.blobs["publisher.json"])["publisher"] == "mac-b"
     assert json.loads(store.blobs["manifest.json"])["generation"] == "G4"
 
 
-# 19. Two worktrees on one computer have different export folders but take the same publish lock,
-#     so one cannot sweep generations while the other uploads.
-def test_publishes_from_two_export_folders_on_one_computer_take_turns(tmp_path, monkeypatch):
+# 19. Two worktrees on one computer have different export folders but take the same publish lock:
+#     two real publishes started together never interleave their uploads or sweeps.
+def test_publishes_from_two_export_folders_on_one_computer_never_interleave(tmp_path, monkeypatch):
     import threading
+    import time
 
     from src.export import lock
 
@@ -418,19 +427,97 @@ def test_publishes_from_two_export_folders_on_one_computer_take_turns(tmp_path, 
     write_export(first, "G2")
     write_export(second, "G3")
     store = FakeStore()
-    started, done = threading.Event(), threading.Event()
+    slow_put = store.put
+    store.put = lambda name, data: (time.sleep(0.02), slow_put(name, data))[1]
+    gate = threading.Barrier(2)
 
-    def run_second():
-        started.set()
-        publish.publish_export(second, store)
-        done.set()
+    def run(folder):
+        gate.wait()
+        publish.publish_export(folder, store)
 
-    with lock.publish_lock():
-        thread = threading.Thread(target=run_second)
+    threads = [threading.Thread(target=run, args=(folder,)) for folder in (first, second)]
+    for thread in threads:
         thread.start()
-        assert started.wait(5)
-        thread.join(0.5)
-        assert thread.is_alive() and store.put_log == []
-    thread.join(5)
+    for thread in threads:
+        thread.join(10)
 
-    assert done.is_set()
+    owners = [name.split("/")[1] for name in store.put_log if name.startswith("generations/")]
+    switches = [i for i, name in enumerate(owners) if i and owners[i - 1] != name]
+    assert len(set(owners)) == 2 and len(switches) == 1, f"uploads interleaved: {owners}"
+
+
+# 20. The first claim of the designation is create-only: when another computer claims the store
+#     between this one's read and write, this publish fails closed instead of overwriting it.
+def test_a_competing_first_claim_fails_closed(tmp_path, monkeypatch):
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-a")
+    real_read = store.read
+    store.read = lambda name: (
+        store.blobs.update({"publisher.json": b'{"publisher": "mac-b"}'}) or None
+        if name == "publisher.json" else real_read(name)
+    )
+
+    with pytest.raises(RuntimeError, match="claim"):
+        publish.publish_export(tmp_path, store)
+
+    assert json.loads(store.blobs["publisher.json"]) == {"publisher": "mac-b"}
+    assert not any(name.startswith("generations/") for name in store.blobs)
+
+
+# 21. A handover is refused while the holder is mid-publish (its marker is recent), and allowed
+#     once the holder has finished.
+def test_a_handover_waits_for_the_holder_to_finish_publishing(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    now = datetime.now(timezone.utc).isoformat()
+    store.blobs["publisher.json"] = json.dumps({"publisher": "mac-a", "publishing_since": now}).encode()
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-b")
+
+    with pytest.raises(RuntimeError, match="publishing"):
+        publish.publish_export(tmp_path, store, designate=True)
+    assert store.put_log == []
+
+    store.blobs["publisher.json"] = json.dumps({"publisher": "mac-a", "publishing_since": None}).encode()
+    publish.publish_export(tmp_path, store, designate=True)
+    assert json.loads(store.blobs["publisher.json"])["publisher"] == "mac-b"
+
+
+# 22. A publish marks itself in progress and clears the mark afterwards, even when it fails.
+def test_the_publishing_mark_is_cleared_after_a_failed_publish(tmp_path, monkeypatch):
+    write_export(tmp_path, "G2")
+    store = FakeStore(fail_on_put=1)
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-a")
+
+    with pytest.raises(ConnectionError):
+        publish.publish_export(tmp_path, store)
+
+    assert json.loads(store.blobs["publisher.json"])["publishing_since"] is None
+
+
+# 23. The Blob SDK raises a typed error for a missing blob; only that means "absent". Any other
+#     service error still stops the publish.
+def test_the_blob_adapter_reads_a_missing_blob_as_absent_but_not_other_errors(monkeypatch):
+    errors = pytest.importorskip("vercel.blob.errors")
+    blob = pytest.importorskip("vercel.blob")
+    store = publish.VercelStore("token")
+
+    monkeypatch.setattr(blob, "get", lambda *a, **k: (_ for _ in ()).throw(errors.BlobNotFoundError()))
+    monkeypatch.setattr(blob, "head", lambda *a, **k: (_ for _ in ()).throw(errors.BlobNotFoundError()))
+    assert store.read("publisher.json") is None
+    assert store.size("x.json") is None
+
+    monkeypatch.setattr(blob, "get", lambda *a, **k: (_ for _ in ()).throw(errors.BlobAccessError()))
+    with pytest.raises(errors.BlobAccessError):
+        store.read("publisher.json")
+
+
+# 24. The date the app cannot parse in a browser (compact ISO) is refused at publish time.
+def test_a_compact_iso_timestamp_is_refused(tmp_path):
+    write_export(tmp_path, "G2")
+    rewrite_manifest(tmp_path, lambda m: m.update(built_at="20261218T120000Z"))
+
+    with pytest.raises(RuntimeError, match="built_at"):
+        publish.publish_export(tmp_path, FakeStore())

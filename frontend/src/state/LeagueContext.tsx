@@ -10,7 +10,7 @@
  * one, that's new scope for whichever page wants it, not a reason to bring this back. */
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { distinctLeagueKeys, type Manifest } from '../lib/manifest'
+import { distinctLeagueKeys, resolveLeague, type Manifest } from '../lib/manifest'
 
 interface LeagueContextValue {
   manifest: Manifest
@@ -23,7 +23,9 @@ const LeagueContext = createContext<LeagueContextValue | undefined>(undefined)
 
 export function LeagueProvider({ manifest, children }: { manifest: Manifest; children: ReactNode }) {
   const leagueKeys = useMemo(() => distinctLeagueKeys(manifest), [manifest])
-  const [leagueKey, setLeagueKey] = useState<string>(leagueKeys[0] ?? '')
+  const [selected, setLeagueKey] = useState<string>(leagueKeys[0] ?? '')
+  // A refreshed manifest (an expired generation was replaced) may no longer hold the selected league.
+  const leagueKey = resolveLeague(leagueKeys, selected)
 
   const value = useMemo(
     () => ({ manifest, leagueKeys, leagueKey, setLeagueKey }),

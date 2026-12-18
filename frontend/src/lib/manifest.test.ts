@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fixtureManifest, manifestPointer } from './fixtures'
 import { exportPath } from './exportFetch'
 import {
-  currentWeekFor, distinctLeagueKeys, parseManifest, fetchManifest, isPublished, notPublishedMessage, stalenessWarning, unpublishedMessage,
+  currentWeekFor, distinctLeagueKeys, resolveLeague, parseManifest, fetchManifest, isPublished, notPublishedMessage, stalenessWarning, unpublishedMessage,
 } from './manifest'
 import type { Manifest } from './manifest'
 
@@ -204,5 +204,37 @@ describe('fetchManifest on the last schema-1 export', () => {
   it('refuses a schema-1 manifest with no file list, so a broken old export is still an error', async () => {
     serveLegacy({ schema_version: 1, built_at: legacy.built_at })
     await expect(fetchManifest()).rejects.toThrow(/available/)
+  })
+})
+
+describe('schema-1 current_week.json validation', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([[null], [{}], [[null]], [[{ league_key: 'sleeper', season: 2026 }]]])(
+    'refuses %j so no hub renders from it',
+    async (weeks) => {
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+        ok: true,
+        status: 200,
+        json: async () => (url.includes('current_week')
+          ? weeks
+          : { schema_version: 1, built_at: '2026-12-17T12:00:00+00:00', available: [] }),
+      })))
+      await expect(fetchManifest()).rejects.toThrow(/current_week/)
+    },
+  )
+})
+
+describe('resolveLeague', () => {
+  it('keeps a selection that still exists, so a refresh does not reset it', () => {
+    expect(resolveLeague(['espn', 'sleeper'], 'sleeper')).toBe('sleeper')
+  })
+
+  it('falls back to the first league when the selected one is gone', () => {
+    expect(resolveLeague(['espn', 'sleeper'], 'yahoo')).toBe('espn')
+  })
+
+  it('is empty when the manifest has no leagues', () => {
+    expect(resolveLeague([], 'sleeper')).toBe('')
   })
 })

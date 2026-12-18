@@ -26,7 +26,7 @@ import os
 import re
 import socket
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -61,21 +61,38 @@ class VercelStore:
         put(pathname, data, access="private", content_type="application/json",
             overwrite=pathname in (MANIFEST, PUBLISHER), token=self.token)
 
+    def create(self, pathname: str, data: bytes) -> bool:
+        """Writes only if nothing is there; False when another writer got there first."""
+        from vercel.blob import put
+        from vercel.blob.errors import BlobError
+
+        try:
+            put(pathname, data, access="private", content_type="application/json",
+                overwrite=False, token=self.token)
+        except BlobError as error:
+            if "already exists" in str(error).lower():
+                return False
+            raise
+        return True
+
     def size(self, pathname: str) -> int | None:
         from vercel.blob import head
+        from vercel.blob.errors import BlobNotFoundError
 
         try:
             return head(pathname, token=self.token).size
-        except Exception as error:  # the SDK raises its own not-found type, which differs by version
-            if "not" in type(error).__name__.lower() and "found" in type(error).__name__.lower():
-                return None
-            raise
+        except BlobNotFoundError:
+            return None
 
     def read(self, pathname: str) -> bytes | None:
         from vercel.blob import get
+        from vercel.blob.errors import BlobNotFoundError
 
-        # The pointer is overwritten in place, so a cached read can return the generation before last.
-        result = get(pathname, access="private", token=self.token, use_cache=False)
+        try:
+            # The pointer is overwritten in place, so a cached read can return the generation before last.
+            result = get(pathname, access="private", token=self.token, use_cache=False)
+        except BlobNotFoundError:
+            return None
         return result.content if result is not None and result.status_code == 200 else None
 
     def list(self, prefix: str) -> list[str]:
@@ -112,12 +129,13 @@ def _is_key(entry) -> bool:
     )
 
 
+_BROWSER_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
+
+
 def _is_date(value) -> bool:
-    try:
-        datetime.fromisoformat(value)
-        return isinstance(value, str)
-    except (TypeError, ValueError):
-        return False
+    """A timestamp the browser's Date.parse reads too: Python also accepts compact forms like
+    20261218T120000Z, which the app would reject."""
+    return isinstance(value, str) and _BROWSER_DATE.match(value) is not None
 
 
 def _validated_manifest(manifest_bytes: bytes) -> dict:
@@ -177,20 +195,41 @@ def publisher_name() -> str:
     return os.environ.get("GOING_DEEP_PUBLISHER") or socket.gethostname()
 
 
+HANDOVER_GRACE = timedelta(hours=1)
+
+
+def _state(name: str, publishing: bool) -> bytes:
+    since = datetime.now(timezone.utc).isoformat() if publishing else None
+    return json.dumps({"publisher": name, "publishing_since": since}).encode()
+
+
 def _check_designated(store, designate: bool) -> None:
-    """One designated publisher per store: the first publish records its name, later ones must
-    match it. Another computer's publish would sweep generations this one is uploading, which no
-    lock on this machine can prevent. `designate` hands the role over deliberately."""
+    """One designated publisher per store, claimed create-only so two first publishes cannot both
+    win. A handover (`designate`) is refused while the holder's in-progress mark is recent, so the
+    old publisher has drained before the new one writes; a mark older than the grace is a crash.
+    Another computer's publish would sweep generations this one is uploading, which no lock on
+    this machine can prevent."""
     name = publisher_name()
     current = store.read(PUBLISHER)
-    holder = json.loads(current).get("publisher") if current else None
-    if holder not in (None, name) and not designate:
+    if current is None:
+        if not store.create(PUBLISHER, _state(name, False)):
+            raise RuntimeError("another publisher claimed this store first; re-run to see who holds it.")
+        return
+    held = json.loads(current)
+    holder = held.get("publisher")
+    if holder == name:
+        return
+    if not designate:
         raise RuntimeError(
             f"this store's designated publisher is {holder!r}, not {name!r}; publish from there, "
             "or hand over deliberately with `python scripts/publish_export.py --designate`."
         )
-    if holder != name:
-        store.put(PUBLISHER, json.dumps({"publisher": name}).encode())
+    since = held.get("publishing_since")
+    if since and datetime.now(timezone.utc) - datetime.fromisoformat(since) < HANDOVER_GRACE:
+        raise RuntimeError(
+            f"{holder!r} is still publishing (since {since}); hand over after it finishes."
+        )
+    store.put(PUBLISHER, _state(name, False))
 
 
 def publish_export(export_path: Path = EXPORT_PATH, store=None, designate: bool = False) -> int:
@@ -212,7 +251,11 @@ def publish_export(export_path: Path = EXPORT_PATH, store=None, designate: bool 
         manifest = _validated_manifest(manifest_bytes)
         files = _listed_files(export_path, manifest)
         _check_designated(store, designate)
-        return _publish_locked(store, manifest["generation"], manifest_bytes, files)
+        store.put(PUBLISHER, _state(publisher_name(), True))
+        try:
+            return _publish_locked(store, manifest["generation"], manifest_bytes, files)
+        finally:
+            store.put(PUBLISHER, _state(publisher_name(), False))
 
 
 def _publish_locked(store, generation: str, manifest_bytes: bytes, files: dict[str, Path]) -> int:
