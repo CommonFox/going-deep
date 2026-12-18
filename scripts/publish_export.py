@@ -21,7 +21,6 @@ machine just rebuilt the warehouse.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import sys
@@ -34,6 +33,7 @@ sys.path.insert(0, str(ROOT))
 
 from src import console  # noqa: E402
 from src.export.build import EXPORT_PATH  # noqa: E402
+from src.export.lock import snapshot_lock  # noqa: E402
 
 load_dotenv()
 
@@ -94,14 +94,36 @@ def _generation_of(manifest_bytes: bytes | None) -> str | None:
         return None
 
 
-def _listed_files(export_path: Path, manifest_bytes: bytes) -> dict[str, Path]:
+def _validated_manifest(manifest_bytes: bytes) -> dict:
+    """The manifest as a dict, or a RuntimeError naming the first pointer field the app would
+    reject: the same fields `parseManifest` (frontend/src/lib/manifest.ts) requires."""
+    manifest = json.loads(manifest_bytes)
+    checks = {
+        "built_at": isinstance(manifest.get("built_at"), str),
+        "generation": isinstance(manifest.get("generation"), str) and manifest.get("generation") != "",
+        "tables": isinstance(manifest.get("tables"), list),
+        "current_week": isinstance(manifest.get("current_week"), list),
+        "available": isinstance(manifest.get("available"), list),
+    }
+    bad = [name for name, ok in checks.items() if not ok]
+    if bad:
+        raise RuntimeError(
+            f"manifest.json is missing or has malformed {', '.join(bad)} — rebuild with "
+            "`python -m src.export.build`."
+        )
+    return manifest
+
+
+def _listed_files(export_path: Path, manifest: dict) -> dict[str, Path]:
     """Relative pathname -> local file for every file the manifest's `available` lists. Raises,
     naming every missing one, so a pointer is never built over a file that does not exist."""
-    entries = json.loads(manifest_bytes).get("available", [])
-    listed = {
-        f"{entry['table']}/{entry['league_key']}/{entry['season']}-{entry['week']}.json"
-        for entry in entries
-    }
+    try:
+        listed = {
+            f"{entry['table']}/{entry['league_key']}/{entry['season']}-{entry['week']}.json"
+            for entry in manifest["available"]
+        }
+    except (KeyError, TypeError) as error:
+        raise RuntimeError(f"manifest.json has a malformed available entry ({error!r}).") from error
     missing = sorted(name for name in listed if not (export_path / name).is_file())
     if missing:
         raise RuntimeError(
@@ -121,20 +143,15 @@ def publish_export(export_path: Path = EXPORT_PATH, store=None) -> int:
             )
         store = VercelStore(BLOB_READ_WRITE_TOKEN)
     manifest_path = export_path / MANIFEST
-    if not manifest_path.exists():
-        raise RuntimeError(f"{manifest_path} does not exist — run `python -m src.export.build` first.")
-
-    manifest_bytes = manifest_path.read_bytes()
-    generation = _generation_of(manifest_bytes)
-    if not generation:
-        raise RuntimeError(f"{manifest_path} names no generation — rebuild with `python -m src.export.build`.")
-    files = _listed_files(export_path, manifest_bytes)
-
-    # One publisher at a time on this machine, held through cleanup: an overlapping publish would
-    # otherwise delete the other's verified files, or read a pointer that is about to move.
-    with open(export_path / ".publish.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        return _publish_locked(store, generation, manifest_bytes, files)
+    # The build's lock, held from before the manifest is read through cleanup: the files and the
+    # manifest cannot change while they upload, and one publisher at a time on this machine.
+    with snapshot_lock(export_path):
+        if not manifest_path.exists():
+            raise RuntimeError(f"{manifest_path} does not exist — run `python -m src.export.build` first.")
+        manifest_bytes = manifest_path.read_bytes()
+        manifest = _validated_manifest(manifest_bytes)
+        files = _listed_files(export_path, manifest)
+        return _publish_locked(store, manifest["generation"], manifest_bytes, files)
 
 
 def _publish_locked(store, generation: str, manifest_bytes: bytes, files: dict[str, Path]) -> int:
@@ -164,19 +181,24 @@ def _publish_locked(store, generation: str, manifest_bytes: bytes, files: dict[s
                 "manifest, readers stay on the previous generation."
             )
 
-    store.put(MANIFEST, manifest_bytes)
-
+    # Listed before the switch so a listing failure leaves the pointer where it was; only the
+    # deletion, which cannot undo the switch, is allowed to fail afterwards.
     keep = {generation, previous}
     stale = [
         name for name in store.list(GENERATIONS)
         if name[len(GENERATIONS):].split("/", 1)[0] not in keep
     ]
+
+    store.put(MANIFEST, manifest_bytes)
+
     if stale:
         try:
             store.delete(stale)
         except Exception as error:
             # The pointer has already moved; leftovers are removed by the next publish.
-            console.note(f"published, but deleting {len(stale)} old generation files failed: {error}")
+            console.note(
+                f"generation {generation} is live; cleanup of {len(stale)} old files is pending ({error})"
+            )
 
     console.table("blob_export", len(uploaded), detail=f"files in generation {generation}")
     return written

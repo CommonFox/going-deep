@@ -48,12 +48,20 @@ export function parseManifest(raw: unknown): Manifest {
     );
   }
   const manifest = raw as Record<string, unknown>;
+  const isList = (value: unknown, entry: (item: unknown) => boolean) =>
+    Array.isArray(value) && value.every(entry);
+  const isObject = (item: unknown): item is Record<string, unknown> => typeof item === 'object' && item !== null;
+  const isKey = (item: unknown) =>
+    isObject(item) &&
+    typeof item.league_key === 'string' &&
+    typeof item.season === 'number' &&
+    typeof item.week === 'number';
   const fields: [string, boolean][] = [
-    ['built_at', typeof manifest.built_at === 'string'],
+    ['built_at', typeof manifest.built_at === 'string' && !Number.isNaN(Date.parse(manifest.built_at))],
     ['generation', typeof manifest.generation === 'string' && manifest.generation !== ''],
-    ['tables', Array.isArray(manifest.tables)],
-    ['current_week', Array.isArray(manifest.current_week)],
-    ['available', Array.isArray(manifest.available)],
+    ['tables', isList(manifest.tables, (item) => typeof item === 'string')],
+    ['current_week', isList(manifest.current_week, isKey)],
+    ['available', isList(manifest.available, (item) => isKey(item) && typeof (item as { table?: unknown }).table === 'string')],
   ];
   const bad = fields.find(([, valid]) => !valid);
   if (bad) throw new Error(`The published manifest is incomplete: ${bad[0]} is missing or malformed.`);

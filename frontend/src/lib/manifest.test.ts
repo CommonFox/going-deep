@@ -143,6 +143,20 @@ describe('parseManifest pointer validation', () => {
     expect(() => parseManifest({ ...fixtureManifest, generation: '' })).toThrow(/generation/)
   })
 
+  it('refuses a built_at that is not a date, which would crash the freshness banner', () => {
+    expect(() => parseManifest({ ...fixtureManifest, built_at: 'not a date' })).toThrow(/built_at/)
+  })
+
+  it.each([
+    ['current_week', [null]],
+    ['current_week', [{ league_key: 'sleeper', season: '2026', week: 2 }]],
+    ['available', [null]],
+    ['available', [{ table: 'optimal_lineup', league_key: 'sleeper', season: 2026 }]],
+    ['tables', [1]],
+  ])('refuses a malformed entry in %s', (field, value) => {
+    expect(() => parseManifest({ ...fixtureManifest, [field]: value })).toThrow(new RegExp(field))
+  })
+
   it('returns a complete manifest unchanged', () => {
     expect(parseManifest(fixtureManifest)).toBe(fixtureManifest)
   })

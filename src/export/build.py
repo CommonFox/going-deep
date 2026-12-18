@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from src import console
+from src.export.lock import snapshot_lock
 from src.export.current_week import current_week_entries
 from src.export.manifest import build_manifest
 from src.export.shape import partition_by_key, to_json_rows
@@ -218,6 +219,11 @@ def assemble_manifest(available: list[dict], built_at: str, commit: str, leagues
 
 
 def build_export() -> None:
+    with snapshot_lock(EXPORT_PATH):
+        _build_export()
+
+
+def _build_export() -> None:
     available = []
     # Folded into manifest.json at schema 2; a stale copy would be published beside it.
     (EXPORT_PATH / "current_week.json").unlink(missing_ok=True)

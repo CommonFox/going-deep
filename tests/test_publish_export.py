@@ -56,7 +56,10 @@ LISTED = [
 def write_export(root, generation: str, lineup_marker: str = "x", available=LISTED) -> dict[str, bytes]:
     files = {
         "manifest.json": json.dumps(
-            {"generation": generation, "schema_version": 2, "available": available}
+            {
+                "generation": generation, "schema_version": 2, "available": available,
+                "tables": [], "current_week": [], "built_at": "2026-12-18T00:00:00+00:00",
+            }
         ),
         "optimal_lineup/sleeper/2026-15.json": json.dumps([{"marker": lineup_marker}]),
         "optimal_lineup_bench/sleeper/2026-15.json": json.dumps([{"marker": lineup_marker}]),
@@ -228,3 +231,71 @@ def test_republishing_the_current_generation_writes_nothing(tmp_path):
 
     assert publish.publish_export(tmp_path, store) == 0
     assert store.put_log == []
+
+
+# 12. Listing the old generations fails before the switch: the pointer has not moved, so the
+#     publish fails visibly instead of leaving an operator unsure which export is live.
+def test_a_cleanup_listing_failure_stops_before_the_pointer_moves(tmp_path):
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    seed(store, "G1")
+    old_manifest = store.blobs["manifest.json"]
+    store.list = lambda prefix: (_ for _ in ()).throw(ConnectionError("list failed"))
+
+    with pytest.raises(ConnectionError):
+        publish.publish_export(tmp_path, store)
+
+    assert store.blobs["manifest.json"] == old_manifest
+
+
+# 13. A deletion failure after the switch is a successful publish with cleanup pending: readers
+#     are on the new generation and the next publish removes the leftovers.
+def test_a_deletion_failure_after_the_switch_still_succeeds(tmp_path):
+    write_export(tmp_path, "G3")
+    store = FakeStore()
+    seed(store, "G2")
+    store.blobs["generations/G1/optimal_lineup/sleeper/2026-15.json"] = b"older"
+    store.delete = lambda names: (_ for _ in ()).throw(ConnectionError("delete failed"))
+
+    publish.publish_export(tmp_path, store)
+
+    assert json.loads(store.blobs["manifest.json"])["generation"] == "G3"
+    assert "generations/G1/optimal_lineup/sleeper/2026-15.json" in store.blobs
+
+
+# 14. A manifest the app would refuse is refused before anything is uploaded.
+@pytest.mark.parametrize("field", ["generation", "tables", "current_week", "available", "built_at"])
+def test_a_manifest_missing_a_pointer_field_is_refused_before_upload(tmp_path, field):
+    write_export(tmp_path, "G2")
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    manifest.update({"tables": [], "current_week": [], "built_at": "2026-12-18T00:00:00+00:00"})
+    del manifest[field]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    store = FakeStore()
+
+    with pytest.raises(RuntimeError, match=field):
+        publish.publish_export(tmp_path, store)
+
+    assert store.put_log == []
+
+
+# 15. The export build and a publish share one lock on the export folder, so a rebuild cannot
+#     rewrite files while they upload, nor a publish read a manifest the build is replacing.
+def test_a_publish_waits_for_a_build_holding_the_snapshot_lock(tmp_path):
+    import threading
+    import time
+
+    from src.export.lock import snapshot_lock
+
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    done = threading.Event()
+
+    with snapshot_lock(tmp_path):
+        thread = threading.Thread(target=lambda: (publish.publish_export(tmp_path, store), done.set()))
+        thread.start()
+        time.sleep(0.3)
+        assert not done.is_set() and store.put_log == []
+    thread.join(5)
+
+    assert done.is_set()

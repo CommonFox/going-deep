@@ -114,3 +114,32 @@ def test_the_built_manifest_reads_the_state_week_not_the_clock():
     )
 
     assert manifest["current_week"] == [{"league_key": "sleeper", "season": 2026, "week": 15}]
+
+
+# 14. Through build_export itself: Monday 5:30 PM Mountain is Tuesday in UTC, the schedule says
+#     week 16 is the next to play, and Sleeper's state still says 15. The emitted manifest says 15.
+def test_build_export_takes_the_week_from_the_sleeper_state_not_the_schedule(tmp_path, monkeypatch):
+    import json
+
+    import pandas as pd
+
+    from src.export import build
+
+    def fake_q(sql, params=None):
+        if "FROM sleeper_nfl_state" in sql:
+            return pd.DataFrame({"week": [15]})
+        if "FROM league_settings" in sql:
+            return pd.DataFrame({"league_key": ["sleeper"], "season": [2026]})
+        if "FROM schedules" in sql:
+            return pd.DataFrame({"week": [15, 16], "ends": ["2026-12-21", "2026-12-28"]})
+        return pd.DataFrame({"league_key": [], "season": [], "week": [], "as_of_week": []})
+
+    monkeypatch.setattr(build, "q", fake_q)
+    monkeypatch.setattr(build, "EXPORT_PATH", tmp_path)
+    monkeypatch.setattr(build, "_trade_inputs_files", lambda: [])
+    monkeypatch.setattr(build, "_trade_suggestions_files", lambda: [])
+
+    build.build_export()
+
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["current_week"] == [{"league_key": "sleeper", "season": 2026, "week": 15}]
