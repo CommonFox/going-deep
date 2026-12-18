@@ -120,6 +120,7 @@ def test_the_built_manifest_reads_the_state_week_not_the_clock():
 #     week 16 is the next to play, and Sleeper's state still says 15. The emitted manifest says 15.
 def test_build_export_takes_the_week_from_the_sleeper_state_not_the_schedule(tmp_path, monkeypatch):
     import json
+    from datetime import datetime
 
     import pandas as pd
 
@@ -134,6 +135,12 @@ def test_build_export_takes_the_week_from_the_sleeper_state_not_the_schedule(tmp
             return pd.DataFrame({"week": [15, 16], "ends": ["2026-12-21", "2026-12-28"]})
         return pd.DataFrame({"league_key": [], "season": [], "week": [], "as_of_week": []})
 
+    class TuesdayUtc(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 22, 0, 30, tzinfo=tz)
+
+    monkeypatch.setattr(build, "datetime", TuesdayUtc)
     monkeypatch.setattr(build, "q", fake_q)
     monkeypatch.setattr(build, "EXPORT_PATH", tmp_path)
     monkeypatch.setattr(build, "_trade_inputs_files", lambda: [])

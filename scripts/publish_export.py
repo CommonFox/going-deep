@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -32,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src import console  # noqa: E402
-from src.export.build import EXPORT_PATH  # noqa: E402
+from src.export.build import EXPORT_PATH, SCHEMA_VERSION  # noqa: E402
 from src.export.lock import snapshot_lock  # noqa: E402
 
 load_dotenv()
@@ -94,16 +96,52 @@ def _generation_of(manifest_bytes: bytes | None) -> str | None:
         return None
 
 
+_SAFE_PART = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_key(entry) -> bool:
+    return (
+        isinstance(entry, dict) and isinstance(entry.get("league_key"), str)
+        and _is_int(entry.get("season")) and _is_int(entry.get("week"))
+    )
+
+
+def _is_date(value) -> bool:
+    try:
+        datetime.fromisoformat(value)
+        return isinstance(value, str)
+    except (TypeError, ValueError):
+        return False
+
+
 def _validated_manifest(manifest_bytes: bytes) -> dict:
-    """The manifest as a dict, or a RuntimeError naming the first pointer field the app would
-    reject: the same fields `parseManifest` (frontend/src/lib/manifest.ts) requires."""
+    """The manifest as a dict, or a RuntimeError naming what the app would refuse: the same rules
+    as `parseManifest` (frontend/src/lib/manifest.ts), plus path-safe table and league names, since
+    they become blob pathnames."""
     manifest = json.loads(manifest_bytes)
+    if not isinstance(manifest, dict):
+        raise RuntimeError("manifest.json is not a JSON object.")
+    available = manifest.get("available")
     checks = {
-        "built_at": isinstance(manifest.get("built_at"), str),
-        "generation": isinstance(manifest.get("generation"), str) and manifest.get("generation") != "",
-        "tables": isinstance(manifest.get("tables"), list),
-        "current_week": isinstance(manifest.get("current_week"), list),
-        "available": isinstance(manifest.get("available"), list),
+        "schema_version": manifest.get("schema_version") == SCHEMA_VERSION,
+        "built_at": _is_date(manifest.get("built_at")),
+        "generation": isinstance(manifest.get("generation"), str)
+        and _SAFE_PART.match(manifest["generation"]) is not None,
+        "tables": isinstance(manifest.get("tables"), list)
+        and all(isinstance(item, str) for item in manifest["tables"]),
+        "current_week": isinstance(manifest.get("current_week"), list)
+        and all(_is_key(item) for item in manifest["current_week"]),
+        "available": isinstance(available, list)
+        and all(
+            _is_key(item) and isinstance(item.get("table"), str)
+            and _SAFE_PART.match(item["table"]) is not None
+            and _SAFE_PART.match(item["league_key"]) is not None
+            for item in available
+        ),
     }
     bad = [name for name, ok in checks.items() if not ok]
     if bad:

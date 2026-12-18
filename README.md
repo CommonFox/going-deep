@@ -607,9 +607,9 @@ rebuild to the deployed site, and why.
    and holds, through cleanup, a local lock the export build shares. The previous generation is kept after a switch and older
    ones are deleted (about two copies of the export stored). The first schema 2 cutover needs care in either order: the new
    frontend refuses the old schema 1 manifest until a schema 2 publish succeeds, while the previously
-   deployed frontend does not check the version, ignores the generation and keeps reading the old
-   flat blobs and `current_week.json`, so it keeps showing the last flat export, unchanged, once
-   schema 2 is live. Blobs left at the store root by the earlier flat layout are outside the
+   deployed frontend does not check the version and ignores the generation. It keeps requesting flat
+   paths but takes the week from the new manifest, so it can show stale data or request a flat file
+   that does not exist and show nothing. Blobs left at the store root by the earlier flat layout are outside the
    two-generation count and never touched by the publisher; deleting them is cleanup for the crew
    once the cutover is verified and the captain has approved it. Deliberately
    a separate step from (1): the export write has to stay local-only and reproducible from the raw

@@ -279,23 +279,90 @@ def test_a_manifest_missing_a_pointer_field_is_refused_before_upload(tmp_path, f
     assert store.put_log == []
 
 
-# 15. The export build and a publish share one lock on the export folder, so a rebuild cannot
-#     rewrite files while they upload, nor a publish read a manifest the build is replacing.
-def test_a_publish_waits_for_a_build_holding_the_snapshot_lock(tmp_path):
+# 15. A publish that starts while the export build is running waits for it: the build clears the
+#     old manifest and rewrites files, and the publish must neither fail on the missing manifest
+#     nor upload half of a rebuild. It publishes what the finished build wrote.
+def test_a_publish_started_during_a_build_waits_and_publishes_the_finished_build(tmp_path, monkeypatch):
     import threading
-    import time
 
-    from src.export.lock import snapshot_lock
+    import pandas as pd
 
-    write_export(tmp_path, "G2")
+    from src.export import build
+
+    write_export(tmp_path, "OLD")
+    in_build, release = threading.Event(), threading.Event()
+
+    def blocking_q(sql, params=None):
+        in_build.set()
+        assert release.wait(5)
+        if "FROM sleeper_nfl_state" in sql:
+            return pd.DataFrame({"week": [15]})
+        if "FROM league_settings" in sql:
+            return pd.DataFrame({"league_key": ["sleeper"], "season": [2026]})
+        return pd.DataFrame({"league_key": [], "season": [], "week": [], "as_of_week": []})
+
+    monkeypatch.setattr(build, "q", blocking_q)
+    monkeypatch.setattr(build, "EXPORT_PATH", tmp_path)
+    monkeypatch.setattr(build, "_trade_inputs_files", lambda: [])
+    monkeypatch.setattr(build, "_trade_suggestions_files", lambda: [])
     store = FakeStore()
-    done = threading.Event()
+    outcome, started = {}, threading.Event()
 
-    with snapshot_lock(tmp_path):
-        thread = threading.Thread(target=lambda: (publish.publish_export(tmp_path, store), done.set()))
-        thread.start()
-        time.sleep(0.3)
-        assert not done.is_set() and store.put_log == []
-    thread.join(5)
+    def run_publish():
+        started.set()
+        try:
+            outcome["count"] = publish.publish_export(tmp_path, store)
+        except Exception as error:
+            outcome["error"] = error
 
-    assert done.is_set()
+    builder = threading.Thread(target=build.build_export)
+    builder.start()
+    assert in_build.wait(5)
+    publisher = threading.Thread(target=run_publish)
+    publisher.start()
+    assert started.wait(5)
+    publisher.join(0.5)
+    assert publisher.is_alive(), "the publish did not wait for the running build"
+    release.set()
+    builder.join(5)
+    publisher.join(5)
+
+    assert "error" not in outcome, outcome.get("error")
+    assert json.loads(store.blobs["manifest.json"])["current_week"] == [
+        {"league_key": "sleeper", "season": 2026, "week": 15}
+    ]
+
+
+def rewrite_manifest(root, change):
+    manifest = json.loads((root / "manifest.json").read_text())
+    change(manifest)
+    (root / "manifest.json").write_text(json.dumps(manifest))
+
+
+# 16. Whatever the app's parseManifest would refuse is refused here first, so a publish can never
+#     replace the last readable pointer with one the app cannot use.
+@pytest.mark.parametrize("change", [
+    lambda m: m.update(schema_version=1),
+    lambda m: m.update(built_at="not a date"),
+    lambda m: m.update(current_week=[None]),
+    lambda m: m.update(current_week=[{"league_key": "sleeper", "season": "2026", "week": 2}]),
+    lambda m: m.update(available=[None]),
+    lambda m: m.update(tables=[1]),
+    lambda m: m["available"].append(
+        {"table": "../manifest", "league_key": "x", "season": 1, "week": 1}),
+    lambda m: m["available"].append(
+        {"table": "optimal_lineup", "league_key": "a/b", "season": 1, "week": 1}),
+], ids=["schema", "date", "null-week", "string-season", "null-entry", "table-type",
+        "path-escape-table", "path-escape-league"])
+def test_a_manifest_the_app_would_reject_leaves_the_old_pointer_intact(tmp_path, change):
+    write_export(tmp_path, "G2")
+    rewrite_manifest(tmp_path, change)
+    store = FakeStore()
+    seed(store, "G1")
+    old_manifest = store.blobs["manifest.json"]
+
+    with pytest.raises(RuntimeError):
+        publish.publish_export(tmp_path, store)
+
+    assert store.put_log == []
+    assert store.blobs["manifest.json"] == old_manifest
