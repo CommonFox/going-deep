@@ -482,6 +482,11 @@ network access of their own.
   already scored, `projected_points_adjusted - points_already_scored`, cut off at whichever week has
   actually been played. The number a waiver add is actually judged on — a 150-point projection with
   140 already scored is a very different pickup from the same projection with 10 scored.
+- `src/gold/trade_value.py` — builds `trade_value` (trade epic #113, first child): `ros_points` minus
+  the position's replacement level, the level taken from `points_over_replacement._replacement_levels`
+  so the definitions cannot drift. One cross-position scale, signed (below replacement is negative),
+  with `games_remaining` and points per remaining game. Exported, with `ros_points`, for the
+  Rest-of-Season Rankings page (`/ros-rankings`).
 - `src/gold/target_earning.py` — builds `target_earning` (#67): projects next season's WR target
   share from what causes it (prior target/air-yards share, blended by what each alone predicts best,
   plus this year's depth-chart role) rather than carrying the raw share forward, which is close to
