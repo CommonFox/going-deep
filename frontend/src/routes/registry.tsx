@@ -70,7 +70,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: StatProjections,
-    },
+  },
   {
     path: '/stats/season',
     title: 'Season stats',
