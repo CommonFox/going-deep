@@ -1,5 +1,5 @@
-"""Every team's roster in both leagues, resolved from warehouse tables alone — GOD-18 part 1 of
-the trade-tool epic (#113).
+"""Every team's roster in both leagues, resolved from warehouse tables alone — the
+opponent-rosters child of the trade-tool epic (#113).
 
 Fixtures are small hand-written frames shaped like `sleeper_users`/`sleeper_rosters`/
 `sleeper_players` and `espn_teams`/`espn_player_ownership`/`espn_rosters`. Nothing touches the
@@ -12,6 +12,7 @@ import pytest
 from src.gold.league_rosters import (
     as_of_week,
     attach_player_ids,
+    empty_tables,
     espn_lineup_slots,
     resolve_espn_teams,
     resolve_sleeper_teams,
@@ -284,5 +285,30 @@ def test_as_of_week_override():
     assert as_of_week(4, "10") == 10
     with pytest.raises(ValueError, match="18"):
         as_of_week(4, "18")
+    with pytest.raises(ValueError, match="0"):
+        as_of_week(18, "0")
     with pytest.raises(ValueError, match="week"):
         as_of_week(4, "ten")
+
+
+# 16. Outside the regular season (week 18 in January, or the offseason) with no override there is
+#     nothing remaining to read: no week, not a refusal, so the weekly build and its export carry on.
+def test_no_week_outside_the_season_without_an_override():
+    assert as_of_week(18, None) is None
+    assert as_of_week(0, "") is None
+
+
+# 17. That build still writes both tables, empty, in the columns a populated build writes, so the
+#     export's `SELECT *` over them keeps working on a freshly rebuilt warehouse.
+def test_empty_tables_carry_the_populated_columns():
+    rosters, strength = empty_tables()
+
+    assert rosters.empty and strength.empty
+    assert rosters.columns.tolist() == [
+        "league_key", "season", "week", "team_id", "team_name", "is_mine",
+        "platform_player_id", "player_name", "position", "status", "player_id",
+    ]
+    assert strength.columns.tolist() == [
+        "league_key", "season", "week", "team_id", "team_name", "is_mine", "position",
+        "points", "rank",
+    ]

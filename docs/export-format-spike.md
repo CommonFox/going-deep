@@ -121,7 +121,7 @@ matches how the existing pages already query, a freshness contract with the same
 app already applies, and no page across four epics needs a browser-side query engine. Nothing here
 motivates the DuckDB-WASM fallback or a re-think of the architecture in #111's problem statement.
 
-## Addendum: trade tool exports (GOD-18, trade epic #113)
+## Addendum: trade tool exports (trade epic #113)
 
 `league_rosters`, `team_positional_strength` and `trade_inputs` export as one file per
 (league_key, season, week). Measured on the September warehouse read as of week 10 (a league's

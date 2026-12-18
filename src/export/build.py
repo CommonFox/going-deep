@@ -4,17 +4,19 @@ The only module in this package that touches the world: it reads the finished wa
 through `src.query.q()` (never `duckdb.connect()` directly — the file-lock reason `src/query.py`
 documents applies here exactly as it does to a notebook, and matters more inside a build script,
 where taking a write-blocking lock would be actively bad) and writes the JSON files the SPA reads
-statically. Everything else in this package (`shape.py`, `manifest.py`, `current_week.py`) is pure
-— a frame or a list of keys in, a JSON-ready structure out.
+statically. Everything else in this package (`shape.py`, `manifest.py`, `current_week.py`,
+`trade_inputs.py`) is pure — a frame or a list of keys in, a JSON-ready structure out.
 
 Runs as the tail of `scripts/build_warehouse.sh`, after every gold table it reads from has already
 been rebuilt, so the export can never drift from the warehouse that produced it.
 
 Only exports the tables an existing page actually reads for its rendered data today — see #125's
 spike and #126's own scope rule. `my_roster`, `ros_points` and `weekly_projections` go in a
-follow-up once a page needs them, not preemptively. `current_week.json` is the one exception: not
-a warehouse table, but a value the lineup-optimizer page (#128) needs and `schedules` alone can't
-give it without a live query — see `current_week.py`.
+follow-up once a page needs them, not preemptively. Two exceptions: `current_week.json` is not a
+warehouse table, but a value the lineup-optimizer page (#128) needs and `schedules` alone can't
+give it without a live query — see `current_week.py`; and the trade-tool exports (`league_rosters`,
+`team_positional_strength`, `trade_inputs`, #113) are written ahead of the Trades page that will
+read them, because the trade epic's plan builds the data first.
 """
 
 import json

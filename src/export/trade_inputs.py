@@ -1,5 +1,5 @@
 """The `trade_inputs` export payload and each league's roster limits and trade deadline —
-GOD-18 part 1 of the trade-tool epic (#113).
+the opponent-rosters child of the trade-tool epic (#113).
 
 Pure: frames and a `league_settings`-style raw row in, a JSON-ready dict out. `src/export/build.py`
 is the edge that reads the warehouse and writes the file.

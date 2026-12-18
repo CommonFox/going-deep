@@ -1,4 +1,4 @@
-"""Starting-lineup points by position, per team, over the weeks still to play — GOD-18 part 1.
+"""Starting-lineup points by position, per team, over the weeks still to play — the opponent-rosters child of the trade-tool epic (#113).
 
 League shapes are hand-sized so each expected total is worked out on paper from the fixture:
 projections are small round numbers, and slots are the real leagues' own shapes cut down.

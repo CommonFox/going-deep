@@ -1,5 +1,4 @@
-"""The `trade_inputs` export payload and each league's roster limits and trade deadline — GOD-18
-part 1. Pure: frames and a league settings row in, a JSON-ready dict out.
+"""The `trade_inputs` export payload and each league's roster limits and trade deadline — the trade-tool epic (#113). Pure: frames and a league settings row in, a JSON-ready dict out.
 
 Limit expectations are the two real leagues' own raw settings: Sleeper's roster_positions has 15
 entries (10 starters + 5 BN) with one reserve slot and `trade_deadline` 11; ESPN's lineupSlotCounts

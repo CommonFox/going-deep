@@ -1,5 +1,5 @@
 """Every team's roster in both leagues, and how strong each team is at each skill position —
-GOD-18 part 1 of the trade-tool epic (#113).
+the opponent-rosters child of the trade-tool epic (#113).
 
 Pure warehouse-to-warehouse Python/SQL — no fetch step, no network. `my_roster` resolves one team
 per league; a trade needs the other teams too, so this resolves the same two identity paths for
@@ -78,13 +78,16 @@ _ROSTER_COLUMNS = [
 _STRENGTH_COLUMNS = ["team_id", "team_name", "is_mine", "position", "points", "rank"]
 
 
-def as_of_week(state_week: int, override: str | int | None) -> int:
+def as_of_week(state_week: int, override: str | int | None) -> int | None:
     """The week to read as of: `override` if given, else the warehouse's current week.
 
-    Either must be a regular-season week (1-17); outside the season there is nothing remaining to
-    sum, so a current week of 0 or 18 asks for an explicit override instead of a clamp.
+    An override must be a regular-season week (1-17) or it refuses. Without one, a current week
+    outside the season (18 in January, or the offseason) returns `None`: there is nothing left to
+    sum, and refusing would stop `build_warehouse.sh` and the export behind it every offseason.
     """
     if override is None or str(override).strip() == "":
+        if not 1 <= state_week <= LAST_WEEK:
+            return None
         week, source = state_week, "current NFL week"
     else:
         try:
@@ -289,16 +292,40 @@ def team_positional_strength(
     return result[_STRENGTH_COLUMNS]
 
 
+def empty_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Both tables with no rows, in the columns a populated build writes."""
+    league_columns = (
+        ["league_key", "season", "week"] + _ROSTER_COLUMNS[1:] + ["player_id"]
+    )
+    strength_columns = ["league_key", "season", "week"] + _STRENGTH_COLUMNS
+    return pd.DataFrame(columns=league_columns), pd.DataFrame(columns=strength_columns)
+
+
 def _league_slots(league: pd.Series) -> tuple[dict[str, int], int, int]:
     slots = {p: int(league[f"{p.lower()}_slots"]) for p in _SKILL_POSITIONS}
     return slots, int(league["flex_slots"]), int(league["superflex_slots"])
 
 
+def _write_tables(league: pd.DataFrame, strength: pd.DataFrame) -> None:
+    con = duckdb.connect(str(WAREHOUSE_PATH))
+    con.execute("CREATE OR REPLACE TABLE league_rosters AS SELECT * FROM league")
+    con.execute("CREATE OR REPLACE TABLE team_positional_strength AS SELECT * FROM strength")
+    con.close()
+    console.table("league_rosters", len(league))
+    console.table("team_positional_strength", len(strength))
+
+
 def build_league_rosters(as_of_override: str | int | None = None) -> None:
-    state_season, state_week = q(
-        "SELECT CAST(season AS BIGINT), week FROM sleeper_nfl_state"
-    ).iloc[0]
-    week = as_of_week(int(state_week), as_of_override or os.environ.get(AS_OF_ENV))
+    state_week = int(q("SELECT week FROM sleeper_nfl_state").iloc[0, 0])
+    week = as_of_week(state_week, as_of_override or os.environ.get(AS_OF_ENV))
+    if week is None:
+        console.note(
+            f"league_rosters: NFL week {state_week} is outside the regular season (1-{LAST_WEEK}); "
+            f"writing empty tables. Set {AS_OF_ENV} to read as of a week in it."
+        )
+        league, strength = empty_tables()
+        _write_tables(league, strength)
+        return
 
     espn_rosters = q('SELECT id, "roster.entries" FROM espn_rosters')
     league = pd.concat(
@@ -358,13 +385,7 @@ def build_league_rosters(as_of_override: str | int | None = None) -> None:
     if unresolved:
         console.note(f"league_rosters: {unresolved} rostered players have no player_id crosswalk")
 
-    con = duckdb.connect(str(WAREHOUSE_PATH))
-    con.execute("CREATE OR REPLACE TABLE league_rosters AS SELECT * FROM league")
-    con.execute("CREATE OR REPLACE TABLE team_positional_strength AS SELECT * FROM strength")
-    con.close()
-
-    console.table("league_rosters", len(league), detail=f"as of week {week}")
-    console.table("team_positional_strength", len(strength), detail=f"as of week {week}")
+    _write_tables(league, strength)
 
 
 if __name__ == "__main__":

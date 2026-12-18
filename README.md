@@ -502,7 +502,7 @@ network access of their own.
   one row per (league, rostered player) floored against the same `draft_board` replacement level
   `waiver_rankings` uses, with `player_role_trend`'s role deltas and the current week's
   `injuries.report_status` riding along unblended rather than folded into the ranking.
-- `src/gold/league_rosters.py` — builds `league_rosters` and `team_positional_strength` (GOD-18, under
+- `src/gold/league_rosters.py` — builds `league_rosters` and `team_positional_strength` (under
   the trade-tool epic #113): every team's roster in both leagues (team name, `is_mine`, the same
   `player_id` crosswalk `drop_candidates` uses, Sleeper's `DEF` as `DST`, active or reserve), and
   each team's starting-lineup points at QB/RB/WR/TE from the as-of week through 17 via `fill_lineup`
