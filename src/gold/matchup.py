@@ -195,9 +195,12 @@ def matchup_row(
     }
 
 
-def _league_inputs(league_key: str) -> tuple[Pairings, dict, dict, set[int], int, int]:
-    """`(pairings, scores by week and team, seeds, decided weeks, playoff field size, first
-    playoff week)` for one league, read from its raw matchup, roster and settings tables."""
+def _league_inputs(league_key: str, mine_id: int) -> tuple[Pairings, dict, dict, set[int], int, int]:
+    """`(pairings, scores by week and team, seeds, weeks decided for my team, playoff field size,
+    first playoff week)` for one league, read from its raw matchup, roster and settings tables.
+
+    ESPN marks each matchup decided on its own, so a week counts as decided here once my own
+    matchup in it is — another matchup still being played does not hold mine open."""
     if league_key == "sleeper":
         rows = q("SELECT week, roster_id, matchup_id, points FROM sleeper_matchups")
         league = q("SELECT * FROM sleeper_league").iloc[0]
@@ -226,11 +229,11 @@ def _league_inputs(league_key: str) -> tuple[Pairings, dict, dict, set[int], int
         if pd.notna(row.away_team):
             week_scores[int(row.away_team)] = float(row.away_points)
         week_scores[int(row.home_team)] = float(row.home_points)
-    weeks = {int(w) for w in rows["matchupPeriodId"]}
-    undecided = {int(w) for w in rows[rows["winner"] == "UNDECIDED"]["matchupPeriodId"]}
+    mine = rows[(rows["away_team"] == mine_id) | (rows["home_team"] == mine_id)]
+    decided = {int(w) for w in mine[mine["winner"] != "UNDECIDED"]["matchupPeriodId"]}
     seeds = {int(r.id): int(r.playoffSeed) for r in teams.itertuples() if r.playoffSeed > 0}
     return (
-        espn_pairings(rows), scores, seeds, weeks - undecided,
+        espn_pairings(rows), scores, seeds, decided,
         int(league["settings.scheduleSettings.playoffTeamCount"]),
         int(league["settings.scheduleSettings.matchupPeriodCount"]) + 1,
     )
@@ -255,10 +258,12 @@ def build_matchup() -> None:
         league_key, season = league["league_key"], int(league["season"])
         slots = {pos: int(league[f"{pos.lower()}_slots"]) for pos in _DEDICATED_POSITIONS}
         flex, superflex = int(league["flex_slots"]), int(league["superflex_slots"])
-        pairings, scores, seeds, decided, playoff_teams, playoff_start = _league_inputs(league_key)
         league_rosters = rosters[rosters["league_key"] == league_key]
         mine_id = int(league_rosters[league_rosters["is_mine"]]["team_id"].iloc[0])
-        names = dict(zip(league_rosters["team_id"], league_rosters["team_name"]))
+        pairings, scores, seeds, decided, playoff_teams, playoff_start = _league_inputs(
+            league_key, mine_id,
+        )
+        names = {tid: str(name).strip() for tid, name in zip(league_rosters["team_id"], league_rosters["team_name"])}
         priced = apply_specialist_projections(
             projections[
                 (projections["season"] == season) & (projections["scoring"] == _scoring_basis(league))

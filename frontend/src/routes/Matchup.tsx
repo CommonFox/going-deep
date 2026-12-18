@@ -94,7 +94,9 @@ export function Matchup() {
                 <h2>Week {row.week}</h2>
                 <p className={styles.line}>{stateLine(row)}</p>
                 <div className={styles.totals}>
-                  <StatTile label="My lineup" value={totalLabel(row.my_total)} />
+                  {row.state !== 'eliminated' && (
+                    <StatTile label="My lineup" value={totalLabel(row.my_total)} />
+                  )}
                   {row.state === 'matchup' && (
                     <StatTile label={row.opponent_name ?? 'Opponent'} value={totalLabel(row.opponent_total)} />
                   )}
