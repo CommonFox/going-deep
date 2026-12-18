@@ -351,3 +351,27 @@ def test_kicker_the_model_skips_does_not_fall_back_to_sleepers_number():
         specialists(("stevens", 15, "K", 8.4)),
     )
     assert out["player_id"].tolist() == ["stevens"]
+
+
+# The lineup and bench rows carry the player's injury label for that league and week (the captain:
+# a status badge on Lineup, and a warning for an Out or IR starter), null for an empty slot or a
+# player nobody reports on.
+def test_rows_carry_the_injury_label_for_their_league_and_week():
+    import pandas as pd
+
+    from src.gold.optimal_lineup import attach_injury_status
+
+    rows = pd.DataFrame({
+        "league_key": ["sleeper", "sleeper", "espn", "sleeper"],
+        "week": [15, 15, 15, 16],
+        "player_id": ["00-A", None, "00-A", "00-A"],
+    })
+    status = pd.DataFrame({
+        "league_key": ["sleeper"], "season": [2026], "week": [15], "player_id": ["00-A"],
+        "injury_status": ["IR"], "injury_status_source": ["sleeper"],
+    })
+
+    out = attach_injury_status(rows.assign(season=2026), status)
+
+    assert out["injury_status"].fillna("none").tolist() == ["IR", "none", "none", "none"]
+    assert out["injury_status_source"].fillna("none").tolist() == ["sleeper", "none", "none", "none"]

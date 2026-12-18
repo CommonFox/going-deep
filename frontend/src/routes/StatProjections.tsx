@@ -6,6 +6,7 @@
  * `current_week.json`. The line is Sleeper's projection, identical in both leagues, so the
  * platform toggle only picks which file is read. */
 
+import { opponentText } from '../lib/injuryStatus'
 import { useEffect, useMemo, useState } from 'react'
 import { useLeague } from '../state/LeagueContext'
 import { DataTable, type Column } from '../components/DataTable/DataTable'
@@ -55,7 +56,7 @@ const COLUMNS: Column<StatProjectionRow>[] = [
   { key: 'player', header: 'Player', sortable: true, accessor: (r) => r.player_name },
   { key: 'position', header: 'Pos', sortable: true, accessor: (r) => r.position },
   { key: 'team', header: 'Team', sortable: true, accessor: (r) => r.team, render: (r) => r.team ?? unknown() },
-  { key: 'opponent', header: 'Opp', sortable: true, accessor: (r) => r.opponent, render: (r) => r.opponent ?? unknown('bye') },
+  { key: 'opponent', header: 'Opp', sortable: true, accessor: (r) => r.opponent, render: (r) => (r.opponent ? r.opponent : unknown(opponentText(null, r.is_bye))) },
   stat((r) => r.implied_team_total, 1, 'implied', 'Team implied total'),
   stat((r) => r.pass_att, 1, 'pass_att', 'Pass att'),
   stat((r) => r.pass_yd, 1, 'pass_yd', 'Pass yds'),

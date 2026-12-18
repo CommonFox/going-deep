@@ -4,6 +4,11 @@ Every case lives in `tests/fixtures/trade_eval_cases.json`, which `frontend/src/
 reads too, so the Python function and its TypeScript twin are held to the same hand-typed numbers.
 Expected values were worked out by hand from the case's own rosters and projections, never produced
 by running the code.
+
+Flagging (the captain: "flag starters with no projection instead of counting them as zero; zero
+stays for Out and IR"): a player whose `unprojected_weeks` meet the scored weeks is reported per
+side as `unprojected`, one entry per player with the weeks missing; an Out or IR player arrives
+with no `unprojected_weeks`, so his zero stands and nothing is flagged.
 """
 
 import json
@@ -35,6 +40,7 @@ def test_shared_case_matches_hand_typed_values(case):
         assert got["playoff_change"] == pytest.approx(want["playoff_change"])
         assert got["trade_value_change"] == pytest.approx(want["trade_value_change"])
         assert got["dropped"] == want["dropped"]
+        assert got["unprojected"] == want.get("unprojected", [])
 
 
 @pytest.mark.parametrize("case", [c for c in _CASES if c.get("expect_error")], ids=lambda c: c["name"])

@@ -3,17 +3,19 @@
  * the two can't silently drift apart on the next shape change.
  *
  * Ported from `src/web/pages/waiver_board.py`'s `_points_label` and inline replacement-level
- * caption: a null weekly/ROS number reads as "No projection", an ESPN-sourced weekly number is
+ * caption: a null weekly/ROS number reads as "Not projected", an ESPN-sourced weekly number is
  * tagged (ROS is never ESPN-sourced, so it's never tagged), and replacement_level_points is
  * checked for null on its own — not tied to player_id — exactly as the Streamlit page does. */
 
 import type { Column } from '../components/DataTable/DataTable'
 import type { WaiverBidHistoryRow, WaiverRankingRow } from './fixtures'
 import { bidHistoryKey, bidHistoryLabel } from './bidHistory'
+import { StatusBadge } from '../components/StatusBadge/StatusBadge'
+import { NOT_PROJECTED } from './injuryStatus'
 import styles from './waiverColumns.module.css'
 
 function pointsLabel(points: number | null, source?: string | null) {
-  if (points == null) return <span className="unknown">No projection</span>
+  if (points == null) return <span className="unknown">{NOT_PROJECTED}</span>
   const tag = source === 'espn' ? ' (ESPN proj)' : ''
   return `${points.toFixed(2)} pts${tag}`
 }
@@ -26,6 +28,7 @@ export const waiverColumns: Column<WaiverRankingRow>[] = [
       <>
         {r.player_id ? r.player_name : <span className="unknown">{r.player_name}</span>}
         {r.availability === 'on_waivers' && <span className={styles.badge}>on waivers</span>}
+        <StatusBadge status={r.injury_status} source={r.injury_status_source} />
       </>
     ),
   },

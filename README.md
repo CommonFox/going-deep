@@ -527,6 +527,10 @@ network access of their own.
   only a count of starters with no projection, and no win probability or verdict is computed. Sleeper's
   states come from its archived official `winners_bracket` (`sleeper_winners_bracket`), never from
   standings.
+- `src/gold/injury_status.py` — builds `player_injury_status`: one injury label (Out, IR, PUP,
+  Suspended, Doubtful, Questionable) per (league, season, week, player), from Sleeper's and ESPN's own
+  statuses with the nflverse weekly report as fallback, plus its source. The waiver, weekly-context,
+  lineup and trade tables carry it so a blank number can say why.
 - `src/gold/waiver_rankings.py` — builds `waiver_rankings` (#83): one row per (league, week,
   available player) carrying both this week's points and rest-of-season points, kept visibly distinct
   rather than blended into one waiver score, so "who helps me this week" and "who helps me the rest of
@@ -538,7 +542,8 @@ network access of their own.
 - `src/gold/drop_candidates.py` — builds `drop_candidates` (#171): the other half of an add/drop,
   one row per (league, rostered player) floored against the same `draft_board` replacement level
   `waiver_rankings` uses, with `player_role_trend`'s role deltas and the current week's
-  `injuries.report_status` riding along unblended rather than folded into the ranking.
+  `injury_status` (from `player_injury_status`) riding along unblended rather than folded into the
+  ranking.
 - `src/gold/league_rosters.py` — builds `league_rosters` and `team_positional_strength` (under
   the trade-tool epic #113): every team's roster in both leagues (team name, `is_mine`, the same
   `player_id` crosswalk `drop_candidates` uses, Sleeper's `DEF` as `DST`, active or reserve), and

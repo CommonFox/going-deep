@@ -95,6 +95,25 @@ def _write_json(path: Path, payload) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True))
 
 
+def _bye_weeks(season: int) -> dict[str, set[int]]:
+    """player_id -> the weeks his team has no game: weeks the schedule has games for, in which his
+    team is absent. A week with no schedule yet is not a bye."""
+    frame = q(
+        "SELECT db.player_id, t.week FROM ("
+        "  SELECT DISTINCT player_id, team FROM draft_board WHERE team IS NOT NULL) db "
+        "JOIN (SELECT DISTINCT g.team, w.week FROM game_environment g "
+        "      JOIN (SELECT DISTINCT week FROM game_environment WHERE season = ?) w ON TRUE "
+        "      WHERE g.season = ?) t ON t.team = db.team "
+        "WHERE NOT EXISTS (SELECT 1 FROM game_environment e "
+        "  WHERE e.season = ? AND e.week = t.week AND e.team = t.team)",
+        [season, season, season],
+    )
+    byes: dict[str, set[int]] = {}
+    for row in frame.itertuples():
+        byes.setdefault(row.player_id, set()).add(int(row.week))
+    return byes
+
+
 def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
     """One `trade_inputs` payload per (league, season, week) that `league_rosters` carries.
 
@@ -125,14 +144,13 @@ def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
                 "WHERE league_key = ?", [league_key],
             )
             injuries = q(
-                "SELECT gsis_id AS player_id, report_status FROM injuries "
-                "WHERE CAST(season AS BIGINT) = ? AND CAST(week AS BIGINT) = ? "
-                "QUALIFY ROW_NUMBER() OVER (PARTITION BY gsis_id ORDER BY date_modified DESC) = 1",
-                [int(season), int(week)],
+                "SELECT player_id, injury_status, injury_status_source FROM player_injury_status "
+                "WHERE league_key = ? AND season = ? AND week = ?",
+                [league_key, int(season), int(week)],
             )
             payload = trade_inputs_payload(
                 league_key, int(season), int(week), group, free_agents, projections,
-                limits_of[league_key](), injuries,
+                limits_of[league_key](), injuries, _bye_weeks(int(season)),
             )
             path = EXPORT_PATH / "trade_inputs" / league_key / f"{int(season)}-{int(week)}.json"
             files.append((path, league_key, payload))

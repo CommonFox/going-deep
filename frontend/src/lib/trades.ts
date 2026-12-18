@@ -20,6 +20,9 @@ export interface TradePlayerRow {
   status: string
   points: (number | null)[]
   injury_status?: string | null
+  injury_status_source?: string | null
+  /** Weeks with no projection that are neither a bye nor an Out/IR zero; the evaluator flags them. */
+  unprojected_weeks?: number[]
 }
 
 export interface TradeLimits {
@@ -214,7 +217,11 @@ export function buildTradeInput({
   const projections: TradeInput['projections'] = {}
   for (const row of file.players) {
     if (row.player_id === null) continue
-    players[row.player_id] = { position: row.position, trade_value: values.get(row.player_id) ?? 0 }
+    players[row.player_id] = {
+      position: row.position,
+      trade_value: values.get(row.player_id) ?? 0,
+      ...(row.unprojected_weeks?.length ? { unprojected_weeks: row.unprojected_weeks } : {}),
+    }
     const byWeek: Record<string, number> = {}
     file.weeks.forEach((week, index) => {
       const points = row.points[index]
@@ -310,4 +317,15 @@ export function playerLine(
     injury: row.injury_status ?? null,
     roleTrend: roleTrendText(context),
   }
+}
+
+/** The line under a side's totals naming players nobody projected for a scored week, or null. */
+export function unprojectedNote(
+  entries: { player_id: string; weeks: number[] }[], name: (id: string) => string,
+): string | null {
+  if (entries.length === 0) return null
+  const parts = entries.map(
+    (entry) => `${name(entry.player_id)} (${entry.weeks.length === 1 ? 'week' : 'weeks'} ${entry.weeks.join(', ')})`,
+  )
+  return `Not projected, so missing from these totals (not counted as 0): ${parts.join(', ')}`
 }

@@ -13,7 +13,8 @@ than a regular-season one by an amount that is the manager's call, so no weight 
 
 A player with no projection in a week cannot start that week — a bye, or no source prices him —
 the way `optimal_lineup` pulls an unprojected player out of that week's pool instead of scoring him
-0.
+0. When the cause is neither a bye nor an Out/IR-type status (those stay a known zero), the player
+is also named in the side's `unprojected`, so a total that is short a player says so.
 
 ## Roster limits and drops
 
@@ -75,6 +76,19 @@ def _weekly_points(
     return points
 
 
+def _unprojected(rosters: list[list[str]], players: dict, weeks: list[int]) -> list[dict]:
+    """Players on any of `rosters` who have no projection for a scored week and no reason for it:
+    their `unprojected_weeks` (set by the export, leaving out byes and Out/IR players) met with
+    `weeks`. Their week is scored without them, not as a 0, so the page can say the total is short."""
+    found: dict[str, list[int]] = {}
+    for roster in rosters:
+        for pid in roster:
+            missing = [w for w in players[pid].get("unprojected_weeks", []) if w in weeks]
+            if missing:
+                found[pid] = sorted(missing)
+    return [{"player_id": pid, "weeks": found[pid]} for pid in sorted(found)]
+
+
 def _total_value(roster: list[str], players: dict) -> float:
     return sum(players[pid]["trade_value"] for pid in roster)
 
@@ -92,14 +106,15 @@ def evaluate_trade(
     `teams[side]` is `{"roster": [player_id], "limit": int}`, where `roster` and `limit` count the
     same players: if the roster holds only active skill players, `limit` is the league's active limit
     minus the kickers, defenses and punters the team keeps; `players[player_id]` is
-    `{"position", "trade_value"}` and covers every rostered player and free agent named;
+    `{"position", "trade_value"}` plus an optional `unprojected_weeks` and covers every rostered player and free agent named;
     `projections[player_id]` maps a week (as a string key, the shape JSON carries) to points, with
     a week absent when he cannot play it. `package[side]` is `{"gives": [player_id], "drop":
     player_id | None, "free_agent": player_id | None}`; each side receives what the other gives.
     `weeks` are the remaining weeks, 1-based, up to 17.
 
     Returns, per side: `before`/`after` (week -> starting-lineup points), `regular_change` (weeks
-    through 14), `playoff_change` (weeks 15 to 17), `trade_value_change` and `dropped`.
+    through 14), `playoff_change` (weeks 15 to 17), `trade_value_change`, `dropped` and
+    `unprojected` (players with a scored week nobody projected, see `_unprojected`).
     """
     if any(week > _LAST_PLAYOFF_WEEK for week in weeks):
         raise ValueError(f"weeks run through {_LAST_PLAYOFF_WEEK}")
@@ -122,5 +137,6 @@ def evaluate_trade(
             "playoff_change": _sum_weeks(change, _LAST_REGULAR_WEEK + 1, _LAST_PLAYOFF_WEEK),
             "trade_value_change": _total_value(roster_after, players) - _total_value(teams[side]["roster"], players),
             "dropped": dropped,
+            "unprojected": _unprojected([teams[side]["roster"], roster_after], players, weeks),
         }
     return result

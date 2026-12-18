@@ -114,6 +114,10 @@ run src.gold.player_archetypes
 # league_settings (first tier) plus weekly_projections, waiver_rankings and drop_candidates, all
 # already built above.
 run src.gold.draft_board
+# player_injury_status (missing-reasons) labels each player Out/IR/Questionable from Sleeper's and
+# ESPN's own statuses, with the nflverse report as fallback; it resolves identity through
+# draft_board and ids, and every table below that shows a status reads it.
+run src.gold.injury_status
 run src.gold.draft_plan
 run src.gold.weekly_projections
 # Needs sleeper_projection_stats (silver), weekly_projections (identity and each week's team) and

@@ -11,6 +11,7 @@ export interface StatProjectionRow {
   position: string
   team: string | null
   opponent: string | null
+  is_bye?: boolean | null
   implied_team_total: number | null
   pass_att: number | null
   pass_yd: number | null

@@ -49,7 +49,13 @@ _WP_DEFAULTS = dict(
     points_gap=None, points_gap_pct=None, team=None,
 )
 _DB_DEFAULTS = dict(league_key="sleeper", player_id="P1", team="BAL", scoring="half_ppr")
-_LS_DEFAULTS = dict(league_key="sleeper", team_count=12)
+_LS_DEFAULTS = dict(
+    league_key="sleeper", team_count=12, k_slots=1, p_slots=1, dst_slots=1,
+)
+_PIS_DEFAULTS = dict(
+    league_key="sleeper", season=2026, week=3, player_id="P1", injury_status="IR",
+    injury_status_source="sleeper",
+)
 _GE_DEFAULTS = dict(
     season=2026, week=3, team="BAL", opponent="CLE", kickoff=None,
     implied_team_total=None, gamescript_lean=None, roof="outdoors", temp=None, wind=None,
@@ -103,6 +109,7 @@ def _con(
     player_role_trend: list[dict] = (),
     weekly_outcome_rates: list[dict] = (),
     kicker_punter_weekly: list[dict] = (),
+    player_injury_status: list[dict] = (),
 ) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
     _table(con, "weekly_projections", list(_WP_DEFAULTS), list(weekly_projections))
@@ -113,6 +120,7 @@ def _con(
     _table(con, "player_role_trend", list(_RT_DEFAULTS), list(player_role_trend))
     _table(con, "weekly_outcome_rates", list(_OR_DEFAULTS), list(weekly_outcome_rates))
     _table(con, "kicker_punter_weekly", list(_KP_DEFAULTS), list(kicker_punter_weekly))
+    _table(con, "player_injury_status", list(_PIS_DEFAULTS), list(player_injury_status))
     con.execute(_build_sql())
     return con
 
@@ -436,3 +444,85 @@ def test_with_no_weekly_team_the_row_falls_back_to_the_draft_board_team():
 
     assert row["team"] == "BAL"
     assert row["game_opponent"] == "CLE"
+# 14. The injury label joins on (league_key, player_id, season, week), so one player carries
+#     different labels in different weeks and leagues, and null where nothing is reported.
+def test_injury_status_joins_on_league_player_and_week():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {"week": 3}, {"week": 4}),
+        draft_board=_rows(_DB_DEFAULTS, {}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        player_injury_status=_rows(_PIS_DEFAULTS, {"week": 3}),
+    )
+
+    got = {r["week"]: (r["injury_status"], r["injury_status_source"]) for r in _out(con)}
+
+    assert got[3] == ("IR", "sleeper")
+    assert got[4] == (None, None)
+
+
+# 15. One rank basis: a player ESPN projects and Sleeper does not has an overall rank on the
+#     page, so he also gets a position rank, on ESPN's number.
+def test_an_espn_only_projection_still_gets_a_position_rank():
+    con = _con(
+        weekly_projections=_rows(
+            _WP_DEFAULTS,
+            {"player_id": "P1", "sleeper_points": 10.0},
+            {"player_id": "P2", "sleeper_points": None, "espn_points": 12.0},
+            {"player_id": "P3", "sleeper_points": None, "espn_points": None},
+        ),
+        draft_board=_rows(
+            _DB_DEFAULTS, {}, {"player_id": "P2"}, {"player_id": "P3"},
+        ),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+    )
+
+    ranks = {r["player_id"]: r["weekly_position_rank"] for r in _out(con)}
+
+    assert ranks["P2"] == 1
+    assert ranks["P1"] == 2
+    assert pd.isna(ranks["P3"])
+
+
+# 16. A position the league does not start is not in that league's rows: no punters in the Sleeper
+#     league (p_slots 0), but the ESPN league (p_slots 1) keeps its own.
+def test_a_position_the_league_does_not_start_is_hidden():
+    con = _con(
+        weekly_projections=_rows(
+            _WP_DEFAULTS,
+            {"player_id": "PUNT", "position": "P", "scoring": "half_ppr"},
+            {"player_id": "PUNT", "position": "P", "scoring": "ppr"},
+        ),
+        draft_board=_rows(
+            _DB_DEFAULTS,
+            {"player_id": "PUNT", "scoring": "half_ppr"},
+            {"league_key": "espn", "player_id": "PUNT", "scoring": "ppr"},
+        ),
+        league_settings=_rows(
+            _LS_DEFAULTS, {"p_slots": 0}, {"league_key": "espn", "p_slots": 1},
+        ),
+    )
+
+    assert [(r["league_key"], r["position"]) for r in _out(con)] == [("espn", "P")]
+
+
+# 17. `game_is_bye`: true only when the team has no game while other teams do that week; a team
+#     with a game, or a week with no schedule at all, is not a bye.
+def test_game_is_bye_only_when_the_schedule_has_the_week_without_the_team():
+    con = _con(
+        weekly_projections=_rows(
+            _WP_DEFAULTS,
+            {"player_id": "P1", "week": 3}, {"player_id": "P1", "week": 4},
+            {"player_id": "P1", "week": 5},
+        ),
+        draft_board=_rows(_DB_DEFAULTS, {}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(
+            _GE_DEFAULTS,
+            {"week": 3, "team": "BAL", "opponent": "CLE"},
+            {"week": 4, "team": "CLE", "opponent": "PIT"},
+        ),
+    )
+
+    got = {r["week"]: r["game_is_bye"] for r in _out(con)}
+
+    assert got == {3: False, 4: True, 5: False}

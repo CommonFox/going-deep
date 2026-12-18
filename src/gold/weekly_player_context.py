@@ -81,6 +81,19 @@ reporting, only "unranked" is.
 `CEIL(rank / team_count)` — the identical shape `boom_bust.finish_tier` already uses for a season
 finish, so a 12-team league's QB13 lands in tier 2 the same way a season-long QB13 finish would.
 
+## One rank basis
+
+`rank_points` is `sleeper_points`, else `espn_points` (the Lineup page's order, and the overall rank
+the Weekly rankings page computes in the browser), so a player with an overall rank always has a
+position rank too. A kicker in a week the in-house model covers ranks on the model's number.
+
+## Injury status and positions a league does not start
+
+`injury_status`/`injury_status_source` come from `player_injury_status`, on (league_key, player_id,
+season, week); no row means no report. Rows for a position the league starts no slots at (punters
+in the Sleeper league) are left out, so those leagues' pages never list them. `game_is_bye` is true
+only when the schedule has the week and the player's team has no game in it.
+
 ## Row count is the correctness check
 
 Acceptance for this table is that its row count matches `weekly_projections`' own exactly: every
@@ -133,7 +146,13 @@ with_game AS (
         ge.gamescript_lean AS game_gamescript_lean,
         ge.roof AS game_roof,
         ge.temp AS game_temp,
-        ge.wind AS game_wind
+        ge.wind AS game_wind,
+        -- A bye is the schedule's word, not an empty opponent: the team has no game in a week
+        -- other teams do play. A week with no schedule at all (not published yet) is not a bye.
+        (ge.team IS NULL AND wt.team IS NOT NULL AND EXISTS (
+            SELECT 1 FROM game_environment any_game
+            WHERE any_game.season = wt.season AND any_game.week = wt.week
+        )) AS game_is_bye
     FROM with_team wt
     LEFT JOIN game_environment ge
         ON ge.season = wt.season AND ge.week = wt.week AND ge.team = wt.team
@@ -198,14 +217,22 @@ model_weeks AS (
 with_rank_points AS (
     SELECT
         wo.*,
-        CASE WHEN wo.position = 'K' AND mw.week IS NOT NULL THEN kp.projected_points
-             ELSE wo.sleeper_points END AS rank_points
+        CASE WHEN wo.position = 'K' AND mw.week IS NOT NULL AND kp.projected_points IS NOT NULL
+             THEN kp.projected_points
+             ELSE COALESCE(wo.sleeper_points, wo.espn_points) END AS rank_points
     FROM with_outcome wo
     LEFT JOIN model_weeks mw
         ON mw.league_key = wo.league_key AND mw.season = wo.season AND mw.week = wo.week
     LEFT JOIN kicker_punter_weekly kp
         ON kp.league_key = wo.league_key AND kp.player_id = wo.player_id
         AND kp.season = wo.season AND kp.week = wo.week
+),
+with_injury AS (
+    SELECT rp.*, pis.injury_status, pis.injury_status_source
+    FROM with_rank_points rp
+    LEFT JOIN player_injury_status pis
+        ON pis.league_key = rp.league_key AND pis.player_id = rp.player_id
+        AND pis.season = rp.season AND pis.week = rp.week
 ),
 ranked AS (
     SELECT
@@ -216,7 +243,7 @@ ranked AS (
                 ORDER BY rank_points DESC NULLS LAST
             )
         END AS weekly_position_rank
-    FROM with_rank_points
+    FROM with_injury
 )
 SELECT
     ranked.*,
@@ -225,6 +252,11 @@ SELECT
     END AS weekly_position_tier
 FROM ranked
 JOIN league_settings ls ON ls.league_key = ranked.league_key
+-- A position the league does not start has no place on its pages (no punters in the Sleeper
+-- league); QB/RB/WR/TE are always started.
+WHERE CASE ranked.position
+    WHEN 'K' THEN ls.k_slots WHEN 'P' THEN ls.p_slots WHEN 'DST' THEN ls.dst_slots ELSE 1
+END > 0
 """
 
 
@@ -237,11 +269,17 @@ def build_weekly_player_context() -> None:
     con.execute(_build_sql())
 
     (count,) = con.execute("SELECT COUNT(*) FROM weekly_player_context").fetchone()
-    (base_count,) = con.execute("SELECT COUNT(*) FROM weekly_projections").fetchone()
+    (base_count,) = con.execute(
+        "SELECT COUNT(*) FROM weekly_projections wp "
+        "JOIN (SELECT DISTINCT league_key, scoring FROM draft_board) lsb ON lsb.scoring = wp.scoring "
+        "JOIN league_settings ls ON ls.league_key = lsb.league_key "
+        "WHERE CASE wp.position WHEN 'K' THEN ls.k_slots WHEN 'P' THEN ls.p_slots "
+        "WHEN 'DST' THEN ls.dst_slots ELSE 1 END > 0"
+    ).fetchone()
     if count != base_count:
         console.note(
             f"weekly_player_context: {count:,} rows against weekly_projections' {base_count:,} — "
-            "a join above is fanning out or dropping rows instead of matching one-to-one"
+            "a join above is fanning out or dropping rows instead of matching one-to-one (positions the league does not start excluded)"
         )
 
     con.close()

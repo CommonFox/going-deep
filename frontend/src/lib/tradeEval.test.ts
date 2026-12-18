@@ -21,6 +21,7 @@ describe('evaluateTrade shared cases', () => {
         expect(got.playoff_change).toBeCloseTo(want.playoff_change)
         expect(got.trade_value_change).toBeCloseTo(want.trade_value_change)
         expect(got.dropped).toEqual(want.dropped)
+        expect(got.unprojected).toEqual(want.unprojected ?? [])
       }
     })
   }

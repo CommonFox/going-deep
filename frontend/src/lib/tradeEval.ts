@@ -7,7 +7,8 @@ import { fillLineup, type Player } from './lineupFill'
 const LAST_REGULAR_WEEK = 14
 const LAST_PLAYOFF_WEEK = 17
 
-export type PlayerInfo = { position: string; trade_value: number }
+/** `unprojected_weeks`: weeks with no projection and no bye or Out/IR reason (see the Python twin). */
+export type PlayerInfo = { position: string; trade_value: number; unprojected_weeks?: number[] }
 /** `roster` and `limit` count the same players: with a skill-only roster, `limit` is the league's
  * active limit minus the kickers, defenses and punters the team keeps. */
 export type Team = { roster: string[]; limit: number }
@@ -32,6 +33,7 @@ export type SideResult = {
   playoff_change: number
   trade_value_change: number
   dropped: string[]
+  unprojected: { player_id: string; weeks: number[] }[]
 }
 
 function afterRoster(
@@ -77,6 +79,19 @@ function weeklyPoints(roster: string[], input: TradeInput): Record<number, numbe
   return points
 }
 
+function unprojected(
+  rosters: string[][], players: Record<string, PlayerInfo>, weeks: number[],
+): { player_id: string; weeks: number[] }[] {
+  const found = new Map<string, number[]>()
+  for (const roster of rosters) {
+    for (const id of roster) {
+      const missing = (players[id].unprojected_weeks ?? []).filter((w) => weeks.includes(w))
+      if (missing.length) found.set(id, [...missing].sort((a, b) => a - b))
+    }
+  }
+  return [...found.keys()].sort().map((id) => ({ player_id: id, weeks: found.get(id)! }))
+}
+
 function sumWeeks(change: Record<number, number>, first: number, last: number): number {
   let total = 0
   for (const [week, value] of Object.entries(change)) if (Number(week) >= first && Number(week) <= last) total += value
@@ -103,6 +118,7 @@ export function evaluateTrade(input: TradeInput): Record<string, SideResult> {
       playoff_change: sumWeeks(change, LAST_REGULAR_WEEK + 1, LAST_PLAYOFF_WEEK),
       trade_value_change: value(roster) - value(input.teams[side].roster),
       dropped,
+      unprojected: unprojected([input.teams[side].roster, roster], input.players, input.weeks),
     }
   }
   return result

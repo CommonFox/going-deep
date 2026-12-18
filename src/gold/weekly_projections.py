@@ -83,6 +83,8 @@ second opinion is worth more sitting next to the first one than folded into it.
 
 That second opinion is what makes disagreement visible, which is the actual point of adding it:
 - `num_sources` — how many of {`sleeper_points`, `espn_points`} have a number for this row, 0-2.
+  ESPN's 0 is missing, not a source: it stands for "no projection", so `espn_points` is null there
+  and the row neither counts it nor reads a gap against Sleeper's number.
   Row identity is anchored on `sleeper_projections` (see the `sleeper` CTE), but that table itself
   leaves `pts_ppr`/`pts_half_ppr` null for roughly 40% of player-weeks across every week in the
   season, present and future alike — Sleeper's own projection coverage gap, not something this
@@ -299,7 +301,9 @@ espn_identity AS (
     GROUP BY espn_id
 ),
 espn_resolved AS (
-    SELECT ei.player_id, ewp.season, ewp.week, ewp.projected_points AS espn_points
+    -- ESPN publishes 0 for a player it has not priced (Out, IR, no role), not a projection: NULLIF
+    -- keeps that 0 from counting toward num_sources or reading as a gap against Sleeper's number.
+    SELECT ei.player_id, ewp.season, ewp.week, NULLIF(ewp.projected_points, 0) AS espn_points
     FROM espn_weekly_projections ewp
     JOIN espn_identity ei ON ei.espn_id = CAST(ewp.espn_id AS VARCHAR)
 ),

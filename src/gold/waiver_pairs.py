@@ -100,7 +100,7 @@ _OUTPUT_COLUMNS = [
     "drop_ros_points", "drop_replacement_level_points", "drop_points_over_replacement",
     "drop_snap_share_delta", "drop_target_share_delta", "drop_air_yards_share_delta",
     "drop_wopr_delta", "drop_carries_share_delta", "drop_depth_rank_delta",
-    "drop_is_starter_delta", "drop_report_status",
+    "drop_is_starter_delta", "drop_injury_status",
     "baseline_lineup_points", "swapped_lineup_points", "net_lineup_gain",
 ]
 
@@ -214,7 +214,7 @@ def _league_pairs(
                 "drop_carries_share_delta": drop.carries_share_delta,
                 "drop_depth_rank_delta": drop.depth_rank_delta,
                 "drop_is_starter_delta": drop.is_starter_delta,
-                "drop_report_status": drop.report_status,
+                "drop_injury_status": drop.injury_status,
                 "baseline_lineup_points": baseline_total,
                 "swapped_lineup_points": swapped_total,
                 "net_lineup_gain": gain,
@@ -229,7 +229,7 @@ def build_waiver_pairs() -> None:
         "SELECT league_key, platform_player_id, player_id, player_name, position, ros_points, "
         "replacement_level_points, points_over_replacement, snap_share_delta, target_share_delta, "
         "air_yards_share_delta, wopr_delta, carries_share_delta, depth_rank_delta, "
-        "is_starter_delta, report_status FROM drop_candidates"
+        "is_starter_delta, injury_status FROM drop_candidates"
     )
     waiver_rankings = q("SELECT * FROM waiver_rankings")
     weekly_projections = q(

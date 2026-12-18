@@ -29,3 +29,13 @@
     grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
   }
 }
+
+.warning {
+  margin: calc(var(--space) * 2) 0;
+  padding: calc(var(--space) * 2) calc(var(--space) * 3);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  color: var(--bad);
+  font-size: var(--text-sm);
+}

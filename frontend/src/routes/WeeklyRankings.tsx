@@ -10,6 +10,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLeague } from '../state/LeagueContext'
 import { DataTable, type Column } from '../components/DataTable/DataTable'
+import { StatusBadge } from '../components/StatusBadge/StatusBadge'
+import { NOT_PROJECTED, opponentText } from '../lib/injuryStatus'
 import { CsvActions, PositionChips } from '../components/RankingControls/RankingControls'
 import { DetailPanel } from '../components/DetailPanel/DetailPanel'
 import { EmptyState } from '../components/EmptyState/EmptyState'
@@ -24,7 +26,7 @@ import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/
 import type { WeeklyPlayerContextRow } from '../lib/fixtures'
 import {
   MAX_COMPARE,
-  POSITION_CHIPS,
+  availablePositionChips,
   ROSTER_TAG_LABELS,
   buildGames,
   filterRows,
@@ -59,7 +61,7 @@ function unknown(text = '—') {
 }
 
 function points(value: number | null) {
-  return value == null ? unknown() : value.toFixed(2)
+  return value == null ? unknown(NOT_PROJECTED) : value.toFixed(2)
 }
 
 // `game_kickoff` is exported as a naive US Eastern wall-clock time (no offset). It is read as UTC
@@ -150,9 +152,12 @@ export function WeeklyRankings() {
     for (const row of rows) map.set(row.player_id, rosterTag(row.player_id, row.position, state.mine, state.waivers))
     return map
   }, [state, rows])
+  // A chip picked in one league may not exist in the other (no punters in the Sleeper league).
+  const chips = useMemo(() => availablePositionChips(rows), [rows])
+  const shownPosition = chips.includes(position) ? position : 'ALL'
   const filtered = useMemo(
-    () => filterRows(rows, { position, gameKey: selectedGame, team: onlyTeam }),
-    [rows, position, selectedGame, onlyTeam],
+    () => filterRows(rows, { position: shownPosition, gameKey: selectedGame, team: onlyTeam }),
+    [rows, shownPosition, selectedGame, onlyTeam],
   )
   const searchResults = useMemo(
     () => searchPlayers(rows, query).filter((row) => !compare.includes(row.player_id)),
@@ -181,7 +186,18 @@ export function WeeklyRankings() {
           />
         ),
       },
-      { key: 'player', header: 'Player', sortable: true, accessor: (r) => r.player_name },
+      {
+        key: 'player',
+        header: 'Player',
+        sortable: true,
+        accessor: (r) => r.player_name,
+        render: (r) => (
+          <>
+            {r.player_name}
+            <StatusBadge status={r.injury_status} source={r.injury_status_source} />
+          </>
+        ),
+      },
       { key: 'team', header: 'Team', sortable: true, accessor: (r) => r.team, render: (r) => r.team ?? unknown() },
       { key: 'position', header: 'Pos', sortable: true, accessor: (r) => r.position },
       {
@@ -189,7 +205,7 @@ export function WeeklyRankings() {
         header: 'Opp',
         sortable: true,
         accessor: (r) => r.game_opponent,
-        render: (r) => r.game_opponent ?? unknown('bye'),
+        render: (r) => r.game_opponent ?? unknown(opponentText(null, r.game_is_bye)),
       },
       {
         key: 'dvp',
@@ -310,7 +326,7 @@ export function WeeklyRankings() {
       )}
 
       <div className={styles.controls}>
-        <PositionChips chips={POSITION_CHIPS} value={position} onChange={setPosition} />
+        <PositionChips chips={chips} value={shownPosition} onChange={setPosition} />
         <div className={styles.search}>
           <input
             type="search"

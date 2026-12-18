@@ -50,6 +50,7 @@ import { DetailPanel } from '../components/DetailPanel/DetailPanel'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
+import { lineupWarning } from '../lib/injuryStatus'
 import { getRowKey } from '../lib/rowKey'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
@@ -231,6 +232,7 @@ export function Lineup() {
 
       <section className={styles.section}>
         <h2>Starters</h2>
+        {lineupWarning(starters) && <p className={styles.warning} role="alert">{lineupWarning(starters)}</p>}
         {starters.some((row) => row.projection_source === 'vegas_model') && (
           <p className={styles.caption}>
             Kicker and punter points come from the betting lines and kickoff temperature, not the
@@ -276,7 +278,7 @@ export function Lineup() {
 
       {missing.length > 0 && (
         <p className={styles.caption}>
-          No projection this week, so left out of consideration entirely:{' '}
+          Not projected this week, so left out of consideration entirely:{' '}
           {missing.map((row) => `${row.player_name} (${row.position})`).join(', ')}
         </p>
       )}

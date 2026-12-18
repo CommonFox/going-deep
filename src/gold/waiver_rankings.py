@@ -68,6 +68,14 @@ Filtered to the current week and each league's own scoring basis (`sleeper_nfl_s
 FantasyPros columns for, and the pairing `draft_board`/`weekly_projections` already use so this
 table can't drift onto a different scoring basis than either of them.
 
+## Injury status, and ESPN's 0
+
+`injury_status`/`injury_status_source` come from `player_injury_status` for the current week
+(see that module): Sleeper's and ESPN's own labels first, the nflverse report as the fallback. A
+free agent with no resolved `player_id` has no label to find, so he carries null. ESPN's weekly
+0 is "no projection", not a projection, so the fallback skips it (`NULLIF(..., 0)`) and the row
+reads as not projected rather than as a 0.00 ESPN projection.
+
 ## `availability`: a free agent isn't always a same-day add
 
 `free_agents.availability` (`'free_agent'` / `'on_waivers'`, #104) rides through unchanged. It
@@ -109,6 +117,7 @@ _OUTPUT_COLUMNS = [
     "league_key", "season", "week", "player_id", "player_name", "position", "availability",
     "weekly_points", "weekly_points_source", "fantasypros_rank_ecr", "fantasypros_pos_rank",
     "ros_points", "replacement_level_points", "starters_at_position",
+    "injury_status", "injury_status_source",
 ]
 
 _BUILD_SQL = f"""
@@ -155,16 +164,18 @@ SELECT
     available.free_agent_name AS player_name,
     available.position,
     available.availability,
-    COALESCE(wp.sleeper_points, ewp.projected_points) AS weekly_points,
+    COALESCE(wp.sleeper_points, NULLIF(ewp.projected_points, 0)) AS weekly_points,
     CASE
         WHEN wp.sleeper_points IS NOT NULL THEN 'sleeper'
-        WHEN ewp.projected_points IS NOT NULL THEN 'espn'
+        WHEN NULLIF(ewp.projected_points, 0) IS NOT NULL THEN 'espn'
     END AS weekly_points_source,
     wp.fantasypros_rank_ecr,
     wp.fantasypros_pos_rank,
     ros.ros_points,
     rl.replacement_level_points,
-    rl.starters_at_position
+    rl.starters_at_position,
+    pis.injury_status,
+    pis.injury_status_source
 FROM available
 CROSS JOIN current_week
 JOIN league_scoring_basis ON league_scoring_basis.league_key = available.league_key
@@ -182,6 +193,9 @@ LEFT JOIN ros_points ros
     ON ros.league_key = available.league_key AND ros.player_id = available.player_id
 LEFT JOIN replacement_levels rl
     ON rl.league_key = available.league_key AND rl.position = available.position
+LEFT JOIN player_injury_status pis
+    ON pis.league_key = available.league_key AND pis.player_id = available.player_id
+    AND pis.season = current_week.season AND pis.week = current_week.week
 """
 
 

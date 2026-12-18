@@ -14,7 +14,9 @@ Only QB/RB/WR/TE: a kicker's or defense's stats are other columns the page does 
 player-week with no stat line at all (Sleeper leaves about 40% without one) has no row, and a
 stat Sleeper left out of a line stays null rather than 0. `opponent` goes through `normalize_team`
 so it spells teams the way `team` does (Sleeper's LAR is draft_board's LA). `implied_team_total` is null where no
-betting line exists yet, as in `game_environment`.
+betting line exists yet, as in `game_environment`. `is_bye` is true only when the schedule
+(`game_environment`) has games that week and none for the player's team; an empty `opponent` alone
+never says bye.
 """
 
 from pathlib import Path
@@ -45,6 +47,10 @@ SELECT
     leagues.league_key, wp.player_id, wp.player_name, wp.position, wp.team,
     CAST(s.season AS BIGINT) AS season, s.week, normalize_team(s.opponent) AS opponent,
     ge.implied_team_total,
+    (ge.team IS NULL AND EXISTS (
+        SELECT 1 FROM game_environment any_game
+        WHERE any_game.season = CAST(s.season AS BIGINT) AND any_game.week = s.week
+    )) AS is_bye,
     {_STAT_SELECT}
 FROM sleeper_projection_stats s
 JOIN weekly wp

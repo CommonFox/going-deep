@@ -72,3 +72,15 @@ describe('benchColumns rank/tier', () => {
     expect(render(row)).toBe('—')
   })
 })
+
+describe('projected column', () => {
+  const projected = (columns: { key: string; render?: (row: any) => unknown }[]) =>
+    columns.find((c) => c.key === 'projected')!.render!
+
+  it('reads Not projected for a seated player with no projection, a dash for an empty slot', () => {
+    const render = projected(starterColumns)
+    expect(render({ ...STARTER_ROW, projected_points: null })).toBe('Not projected')
+    expect(render({ ...STARTER_ROW, player_id: null, projected_points: null })).toBe('—')
+    expect(render({ ...STARTER_ROW, projected_points: 9.97 })).toBe('9.97 pts')
+  })
+})

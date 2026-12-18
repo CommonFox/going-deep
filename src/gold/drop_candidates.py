@@ -2,7 +2,7 @@
 part of the waiver epic (#110).
 
 Pure warehouse-to-warehouse SQL — no fetch step, no network. Same shape as `waiver_rankings.py`,
-built off `my_roster`, `ros_points`, `draft_board`, `player_role_trend`, `injuries` and
+built off `my_roster`, `ros_points`, `draft_board`, `player_role_trend`, `player_injury_status` and
 `sleeper_nfl_state`, all already loaded.
 
 `waiver_rankings` prices every free agent against replacement level; nothing priced the other half
@@ -65,12 +65,10 @@ columns, never folded into a ranking value. `player_role_trend` is itself scoped
 K or DST always carries null deltas here — the same structural gap as `ros_points`, not a coverage
 miss.
 
-`injuries.report_status`, for `gsis_id = player_id` in the current season/week (`sleeper_nfl_state`).
-More than one report can land for the same player the same week — a Wednesday DNP and a Friday full
-participation are two different rows, per `nfl_data.fetch_injuries`'s docstring — so the latest
-`date_modified` wins. No report that week means healthy, not missing data: the row still ships, with
-`report_status` null exactly as a clean bill of health would look, since a left join can't otherwise
-distinguish "checked and fine" from "never checked."
+`injury_status`/`injury_status_source` come from `player_injury_status` for the current week
+(Sleeper's and ESPN's own labels first, the nflverse report as the fallback; see that module).
+No label means no report: the row still ships with nulls, since a left join cannot tell "checked
+and fine" from "never checked" and the roster spot matters either way.
 """
 
 from pathlib import Path
@@ -86,7 +84,7 @@ _OUTPUT_COLUMNS = [
     "ros_points", "replacement_level_points", "points_over_replacement",
     "snap_share_delta", "target_share_delta", "air_yards_share_delta", "wopr_delta",
     "carries_share_delta", "depth_rank_delta", "is_starter_delta",
-    "report_status",
+    "injury_status", "injury_status_source",
 ]
 
 _BUILD_SQL = """
@@ -128,12 +126,6 @@ latest_role_trend AS (
         carries_share_delta, depth_rank_delta, is_starter_delta
     FROM player_role_trend
     QUALIFY ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY season DESC, week DESC) = 1
-),
-current_injuries AS (
-    SELECT i.gsis_id AS player_id, i.report_status
-    FROM injuries i, current_week cw
-    WHERE CAST(i.season AS BIGINT) = cw.season AND CAST(i.week AS BIGINT) = cw.week
-    QUALIFY ROW_NUMBER() OVER (PARTITION BY i.gsis_id ORDER BY i.date_modified DESC) = 1
 )
 SELECT
     r.league_key,
@@ -151,7 +143,8 @@ SELECT
     role.carries_share_delta,
     role.depth_rank_delta,
     role.is_starter_delta,
-    inj.report_status
+    inj.injury_status,
+    inj.injury_status_source
 FROM resolved_roster r
 LEFT JOIN ros_points ros
     ON ros.league_key = r.league_key AND ros.player_id = r.player_id
@@ -159,7 +152,10 @@ LEFT JOIN replacement_levels rl
     ON rl.league_key = r.league_key
     AND rl.position = CASE WHEN r.position = 'DEF' THEN 'DST' ELSE r.position END
 LEFT JOIN latest_role_trend role ON role.player_id = r.player_id
-LEFT JOIN current_injuries inj ON inj.player_id = r.player_id
+CROSS JOIN current_week cw
+LEFT JOIN player_injury_status inj
+    ON inj.league_key = r.league_key AND inj.player_id = r.player_id
+    AND inj.season = cw.season AND inj.week = cw.week
 ORDER BY r.league_key, points_over_replacement ASC NULLS LAST
 """
 

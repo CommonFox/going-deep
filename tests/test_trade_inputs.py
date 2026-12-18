@@ -156,13 +156,13 @@ def test_budget_refuses_an_oversized_file():
 
 
 def injuries(*rows: tuple) -> pd.DataFrame:
-    """(player_id, report_status)"""
-    return pd.DataFrame(rows, columns=["player_id", "report_status"])
+    """(player_id, injury_status, injury_status_source)"""
+    return pd.DataFrame(rows, columns=["player_id", "injury_status", "injury_status_source"])
 
 
-# 8. The Trades page shows each player's injury report status: rostered players and free agents
-#    carry their `injuries.report_status`, and a player with no report carries null.
-def test_players_carry_their_injury_report_status():
+# 8. The Trades page shows each player's injury status: rostered players and free agents carry
+#    the label and its source from `player_injury_status`, and a player with none carries null.
+def test_players_carry_their_injury_status_and_source():
     payload = trade_inputs_payload(
         "sleeper", 2026, 10,
         rostered(
@@ -171,10 +171,36 @@ def test_players_carry_their_injury_report_status():
             (1, "555", None, "Mystery Man", "WR", "active"),
         ),
         free(("00-F", "Free Agent", "WR")), proj(), LIMITS,
-        injuries(("00-A", "Questionable"), ("00-F", "Out")),
+        injuries(("00-A", "IR", "sleeper"), ("00-F", "Out", "espn")),
     )
 
-    got = {p["player_name"]: p["injury_status"] for p in payload["players"]}
+    got = {p["player_name"]: (p["injury_status"], p["injury_status_source"]) for p in payload["players"]}
     assert got == {
-        "A Back": "Questionable", "B Back": None, "Mystery Man": None, "Free Agent": "Out",
+        "A Back": ("IR", "sleeper"), "B Back": (None, None), "Mystery Man": (None, None),
+        "Free Agent": ("Out", "espn"),
+    }
+
+
+# 9. `unprojected_weeks`: the remaining weeks a player has no projection for that the page cannot
+#    explain — not a bye (`bye_weeks`), and not because he is Out or IR (a known zero). A player
+#    with no resolved id has no projection to find, so every remaining week is unprojected.
+def test_unprojected_weeks_exclude_byes_and_unavailable_players():
+    payload = trade_inputs_payload(
+        "sleeper", 2026, 15,
+        rostered(
+            (1, "100", "00-A", "A Back", "RB", "active"),
+            (1, "200", "00-B", "B Back", "RB", "active"),
+            (1, "300", "00-C", "C Back", "RB", "active"),
+            (1, "555", None, "Mystery Man", "WR", "active"),
+        ),
+        free(), pd.DataFrame([("00-A", 15, 9.0), ("00-A", 17, 8.0)], columns=["player_id", "week", "points"]),
+        LIMITS, injuries(("00-C", "IR", "sleeper")), bye_weeks={"00-A": {16}},
+    )
+
+    got = {p["player_name"]: p["unprojected_weeks"] for p in payload["players"]}
+    assert got == {
+        "A Back": [],
+        "B Back": [15, 16, 17],
+        "C Back": [],
+        "Mystery Man": [15, 16, 17],
     }

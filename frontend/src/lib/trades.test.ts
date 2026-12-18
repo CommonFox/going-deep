@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateTrade } from './tradeEval'
 import {
-  afterRoster, barFraction, buildTradeInput, canAddFreeAgent, deadlineLine, dropChoices, lineupRows,
+  afterRoster, barFraction, unprojectedNote, buildTradeInput, canAddFreeAgent, deadlineLine, dropChoices, lineupRows,
   parseTrade, playerLine, rankTint, roleTrendText, signed, slotsFromLineup, strengthChips, teamsOf,
   tradeSearch, weeklyChanges,
   type LeagueRosterRow, type TradeInputsFile, type TradePlayerRow,
@@ -190,6 +190,20 @@ describe('the evaluator input the page builds', () => {
     expect(result.me.dropped).toEqual([])
   })
 
+  it('flags a received player nobody projected for a week instead of scoring him as zero', () => {
+    // b_wr2 has no number for week 15 and is neither on bye nor Out/IR, so the export lists the
+    // week; Out and IR players arrive with no unprojected weeks and stay a known zero.
+    const flagged: TradeInputsFile = {
+      ...file,
+      players: file.players.map((p) => (p.player_id === 'b_wr2' ? { ...p, unprojected_weeks: [15] } : p)),
+    }
+    const input = buildTradeInput({ ...base, file: flagged, mine: 1, other: 2, give: ['a_rb2'], get: ['b_wr2'] })
+    expect(input.players.b_wr2.unprojected_weeks).toEqual([15])
+    const result = evaluateTrade(input)
+    expect(result.me.unprojected).toEqual([{ player_id: 'b_wr2', weeks: [15] }])
+    expect(result.them.unprojected).toEqual([{ player_id: 'b_wr2', weeks: [15] }])
+  })
+
   it('leaves reserve players and players with no id out of the rosters', () => {
     const input = buildTradeInput({ ...base, mine: 1, other: 2, give: ['a_rb1'], get: ['b_wr1'] })
     expect(input.teams.me.roster.sort()).toEqual(['a_qb', 'a_rb1', 'a_rb2', 'a_wr1'])
@@ -313,5 +327,19 @@ describe('a player’s line in a panel', () => {
     expect(playerLine(file.players[0], undefined, undefined)).toMatchObject({
       team: null, rosPoints: '—', tradeValue: '—', injury: null,
     })
+  })
+})
+
+
+describe('the unprojected note', () => {
+  const name = (id: string) => id.toUpperCase()
+
+  it('is null when every player has a projection', () => {
+    expect(unprojectedNote([], name)).toBeNull()
+  })
+
+  it('names each player with the weeks nobody projected, saying the totals leave them out', () => {
+    expect(unprojectedNote([{ player_id: 'a', weeks: [15] }, { player_id: 'b', weeks: [15, 16, 17] }], name))
+      .toBe('Not projected, so missing from these totals (not counted as 0): A (week 15), B (weeks 15, 16, 17)')
   })
 })

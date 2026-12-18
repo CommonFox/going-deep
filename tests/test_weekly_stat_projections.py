@@ -181,3 +181,22 @@ def test_a_player_only_weekly_projections_resolved_has_a_row():
     assert [(r["league_key"], r["player_name"]) for r in rows] == [
         ("espn", "Late Add"), ("sleeper", "Late Add"),
     ]
+    assert (row["team"], row["implied_team_total"]) == ("SEA", 23.25)
+
+
+# Bye is the schedule's word (the captain: "show 'bye' only when the schedule says bye"): `is_bye`
+# is true when the team has no game while other teams do that week; a team that plays, or a week
+# with no schedule yet, is not a bye even when Sleeper left the opponent empty.
+def test_is_bye_only_when_the_schedule_has_the_week_without_the_team():
+    no_opponent = ("4943", "2026", 2, "SEA", None, 1.0, 2.0, 0.1, 0.0, 0.0, 0.0, 0.0,
+                   None, None, None, None, 0.0)
+    bye_week = ("4943", "2026", 3, "SEA", None, 1.0, 2.0, 0.1, 0.0, 0.0, 0.0, 0.0,
+                None, None, None, None, 0.0)
+    unscheduled = ("4943", "2026", 4, "SEA", None, 1.0, 2.0, 0.1, 0.0, 0.0, 0.0, 0.0,
+                   None, None, None, None, 0.0)
+    con = _con(
+        [("sleeper", *DARNOLD[1:])], [no_opponent, bye_week, unscheduled],
+        [(2026, 2, "SEA", 23.0), (2026, 3, "NE", 20.0)],
+    )
+
+    assert {row["week"]: row["is_bye"] for row in _rows(con)} == {2: False, 3: True, 4: False}

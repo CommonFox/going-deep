@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLeague } from '../state/LeagueContext'
 import { DataTable, type Column } from '../components/DataTable/DataTable'
+import { StatusBadge } from '../components/StatusBadge/StatusBadge'
 import { StatTile } from '../components/StatTile/StatTile'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
@@ -26,7 +27,7 @@ import type { OptimalLineupRow, TradeValueRow, WeeklyPlayerContextRow } from '..
 import { evaluateTrade } from '../lib/tradeEval'
 import {
   afterRoster, barFraction, buildTradeInput, canAddFreeAgent, deadlineLine, dropChoices, lineupRows,
-  parseTrade, playerLine, signed, slotsFromLineup, strengthChips, teamsOf, tradeSearch, weeklyChanges,
+  parseTrade, playerLine, signed, slotsFromLineup, strengthChips, teamsOf, tradeSearch, unprojectedNote, weeklyChanges,
   type LeagueRosterRow, type TeamStrengthRow, type TradeInputsFile, type TradePlayerRow, type TradeSelection,
 } from '../lib/trades'
 import { initialSuggestionsState, type PlayerFacts, type SuggestionsFile, type SuggestionsState } from '../lib/tradeSuggestions'
@@ -364,6 +365,9 @@ function Calculator({ data, selection, update, week, setWeek }: {
                         <StatTile label="Playoffs, wks 15–17" value={signed(result[side].playoff_change)} />
                         <StatTile label="Roster trade value" value={signed(result[side].trade_value_change)} />
                       </div>
+                      {unprojectedNote(result[side].unprojected, name) && (
+                        <p className="caption">{unprojectedNote(result[side].unprojected, name)}</p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -432,7 +436,11 @@ function Side({ title, roster, chosen, onChange, values, context, byId }: {
     { key: 'team', header: 'Team', render: (r) => r.line.team ?? unknown() },
     { key: 'ros', header: 'ROS points', render: (r) => r.line.rosPoints },
     { key: 'value', header: 'Trade value', render: (r) => r.line.tradeValue },
-    { key: 'injury', header: 'Injury', render: (r) => r.line.injury ?? unknown() },
+    {
+      key: 'injury',
+      header: 'Injury',
+      render: (r) => (r.line.injury ? <StatusBadge status={r.line.injury} source={r.row.injury_status_source} /> : unknown()),
+    },
     { key: 'role', header: 'Role trend', render: (r) => r.line.roleTrend },
     {
       key: 'remove',
