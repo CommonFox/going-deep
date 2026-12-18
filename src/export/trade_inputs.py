@@ -63,19 +63,26 @@ def espn_limits(league: pd.Series) -> dict:
 
 def trade_inputs_payload(
     league_key: str, season: int, week: int, rostered: pd.DataFrame, free_agents: pd.DataFrame,
-    projections: pd.DataFrame, limits: dict,
+    projections: pd.DataFrame, limits: dict, injuries: pd.DataFrame | None = None,
 ) -> dict:
     """The file for one (league, season, week).
 
     `rostered`: `team_id`, `platform_player_id`, `player_id`, `player_name`, `position`, `status`
     for the league's `league_rosters` rows. `free_agents`: `player_id`, `player_name`, `position`
     from `waiver_rankings`. `projections`: `(player_id, week, points)` in the league's scoring.
+    `injuries`: `(player_id, report_status)`, one row per player, from the current week's
+    `injuries` report; a player with no row, or no `player_id`, carries a null `injury_status`.
     """
+    status_by = {} if injuries is None else dict(zip(injuries["player_id"], injuries["report_status"]))
     weeks = list(range(week, LAST_WEEK + 1))
     points_by = {
         (row.player_id, int(row.week)): float(row.points)
         for row in projections.itertuples() if pd.notna(row.points)
     }
+
+    def injury(player_id):
+        status = status_by.get(player_id)
+        return None if status is None or pd.isna(status) else status
 
     def points(player_id) -> list:
         if player_id is None or pd.isna(player_id):
@@ -89,12 +96,14 @@ def trade_inputs_payload(
             "player_id": player_id, "platform_player_id": row.platform_player_id,
             "player_name": row.player_name, "position": row.position,
             "team_id": int(row.team_id), "status": row.status, "points": points(player_id),
+            "injury_status": injury(player_id),
         })
     for row in free_agents[free_agents["player_id"].notna()].itertuples():
         players.append({
             "player_id": row.player_id, "platform_player_id": None,
             "player_name": row.player_name, "position": row.position,
             "team_id": None, "status": "free_agent", "points": points(row.player_id),
+            "injury_status": injury(row.player_id),
         })
     players.sort(key=lambda p: (p["team_id"] is None, p["team_id"] or 0, p["player_name"] or ""))
 

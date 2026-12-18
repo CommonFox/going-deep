@@ -8,6 +8,7 @@ import { ScheduleStrength } from './ScheduleStrength'
 import { StatProjections } from './StatProjections'
 import { RosRankings } from './RosRankings'
 import { Streamers } from './Streamers'
+import { Trades } from './Trades'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -87,6 +88,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: Streamers,
+  },
+  {
+    path: '/trades',
+    title: 'Trade calculator',
+    description: 'Put players on both sides of a trade and see what it does to each lineup, regular season and playoffs.',
+    section: 'rest-of-season',
+    weekly: true,
+    component: Trades,
   },
   {
     path: '/kitchen-sink',
