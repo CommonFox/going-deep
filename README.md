@@ -485,6 +485,11 @@ network access of their own.
   extracted from `draft_strategy.py`'s lineup scorer so the lineup optimizer doesn't duplicate it —
   fills the narrowest eligibility first, since superflex eligibility is a strict superset of flex,
   which is itself a superset of a dedicated slot, the same proof `draft_strategy.py` already made.
+- `src/gold/trade_eval.py` — not a table: `evaluate_trade` (trade-tool epic #113) scores a proposed
+  trade for both teams with `fill_lineup` in every remaining week, reporting regular-season (through
+  14) and playoff (15 to 17) lineup-point changes separately plus the roster `trade_value` change.
+  `frontend/src/lib/tradeEval.ts` and `lineupFill.ts` are its line-for-line TypeScript twin, both held
+  to `tests/fixtures/trade_eval_cases.json`.
 - `src/gold/optimal_lineup.py` — builds `optimal_lineup` and `optimal_lineup_bench` (#89): combines
   `my_roster`, `weekly_projections` (kickers and punters: `kicker_punter_weekly`) and `fill_lineup`
   into one starting lineup per (league, week). A

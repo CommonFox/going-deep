@@ -1,0 +1,1118 @@
+{
+ "cases": [
+  {
+   "name": "superflex: a QB received into the superflex slot, projections differing by week",
+   "slots": {
+    "QB": 1,
+    "RB": 1,
+    "WR": 1
+   },
+   "flex": 0,
+   "superflex": 1,
+   "weeks": [
+    14,
+    15
+   ],
+   "players": {
+    "aq1": {
+     "position": "QB",
+     "trade_value": 60
+    },
+    "ar1": {
+     "position": "RB",
+     "trade_value": 40
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 30
+    },
+    "bq1": {
+     "position": "QB",
+     "trade_value": 55
+    },
+    "bq2": {
+     "position": "QB",
+     "trade_value": 50
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 35
+    },
+    "bw1": {
+     "position": "WR",
+     "trade_value": 25
+    }
+   },
+   "projections": {
+    "aq1": {
+     "14": 20,
+     "15": 20
+    },
+    "ar1": {
+     "14": 10,
+     "15": 10
+    },
+    "aw1": {
+     "14": 8,
+     "15": 8
+    },
+    "bq1": {
+     "14": 18,
+     "15": 18
+    },
+    "bq2": {
+     "14": 15,
+     "15": 12
+    },
+    "br1": {
+     "14": 12,
+     "15": 12
+    },
+    "bw1": {
+     "14": 9,
+     "15": 9
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "aq1",
+      "ar1",
+      "aw1"
+     ],
+     "limit": 3
+    },
+    "b": {
+     "roster": [
+      "bq1",
+      "bq2",
+      "br1",
+      "bw1"
+     ],
+     "limit": 4
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [
+      "aw1"
+     ],
+     "drop": null,
+     "free_agent": null
+    },
+    "b": {
+     "gives": [
+      "bq2"
+     ],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "14": 38,
+      "15": 38
+     },
+     "after": {
+      "14": 45,
+      "15": 42
+     },
+     "regular_change": 7,
+     "playoff_change": 4,
+     "trade_value_change": 20,
+     "dropped": []
+    },
+    "b": {
+     "before": {
+      "14": 54,
+      "15": 51
+     },
+     "after": {
+      "14": 47,
+      "15": 47
+     },
+     "regular_change": -7,
+     "playoff_change": -4,
+     "trade_value_change": -20,
+     "dropped": []
+    }
+   }
+  },
+  {
+   "name": "bye week: a player with no projection in a week cannot start that week",
+   "slots": {
+    "RB": 1,
+    "WR": 1
+   },
+   "flex": 1,
+   "superflex": 0,
+   "weeks": [
+    14,
+    15
+   ],
+   "players": {
+    "ar1": {
+     "position": "RB",
+     "trade_value": 50
+    },
+    "ar2": {
+     "position": "RB",
+     "trade_value": 8
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 30
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 20
+    },
+    "bw1": {
+     "position": "WR",
+     "trade_value": 18
+    },
+    "bw2": {
+     "position": "WR",
+     "trade_value": 10
+    }
+   },
+   "projections": {
+    "ar1": {
+     "15": 12
+    },
+    "ar2": {
+     "14": 6,
+     "15": 6
+    },
+    "aw1": {
+     "14": 9,
+     "15": 9
+    },
+    "br1": {
+     "14": 10,
+     "15": 10
+    },
+    "bw1": {
+     "14": 7,
+     "15": 7
+    },
+    "bw2": {
+     "14": 5,
+     "15": 5
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "ar1",
+      "ar2",
+      "aw1"
+     ],
+     "limit": 10
+    },
+    "b": {
+     "roster": [
+      "br1",
+      "bw1",
+      "bw2"
+     ],
+     "limit": 10
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [
+      "ar2"
+     ],
+     "drop": null,
+     "free_agent": null
+    },
+    "b": {
+     "gives": [
+      "bw2"
+     ],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "14": 15,
+      "15": 27
+     },
+     "after": {
+      "14": 14,
+      "15": 26
+     },
+     "regular_change": -1,
+     "playoff_change": -1,
+     "trade_value_change": 2,
+     "dropped": []
+    },
+    "b": {
+     "before": {
+      "14": 22,
+      "15": 22
+     },
+     "after": {
+      "14": 23,
+      "15": 23
+     },
+     "regular_change": 1,
+     "playoff_change": 1,
+     "trade_value_change": -2,
+     "dropped": []
+    }
+   }
+  },
+  {
+   "name": "uneven 2-for-1: A names a drop it need not make, B is over its limit and auto-drops its lowest trade_value player outside the trade",
+   "slots": {
+    "RB": 1,
+    "WR": 1
+   },
+   "flex": 0,
+   "superflex": 0,
+   "weeks": [
+    13,
+    14,
+    15,
+    16,
+    17
+   ],
+   "players": {
+    "ar1": {
+     "position": "RB",
+     "trade_value": 40
+    },
+    "ar2": {
+     "position": "RB",
+     "trade_value": 30
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 20
+    },
+    "aw2": {
+     "position": "WR",
+     "trade_value": 0
+    },
+    "ar3": {
+     "position": "RB",
+     "trade_value": 2
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 60
+    },
+    "bw1": {
+     "position": "WR",
+     "trade_value": 25
+    },
+    "bw2": {
+     "position": "WR",
+     "trade_value": 15
+    },
+    "br2": {
+     "position": "RB",
+     "trade_value": 1
+    }
+   },
+   "projections": {
+    "ar1": {
+     "13": 10,
+     "14": 10,
+     "15": 10,
+     "16": 10,
+     "17": 10
+    },
+    "ar2": {
+     "13": 9,
+     "14": 9,
+     "15": 9,
+     "16": 9,
+     "17": 9
+    },
+    "aw1": {
+     "13": 8,
+     "14": 8,
+     "15": 8,
+     "16": 8,
+     "17": 8
+    },
+    "aw2": {
+     "13": 4,
+     "14": 4,
+     "15": 4,
+     "16": 4,
+     "17": 4
+    },
+    "ar3": {
+     "13": 3,
+     "14": 3,
+     "15": 3,
+     "16": 3,
+     "17": 3
+    },
+    "br1": {
+     "13": 14,
+     "14": 14,
+     "15": 14,
+     "16": 14,
+     "17": 14
+    },
+    "bw1": {
+     "13": 7,
+     "14": 7,
+     "15": 7,
+     "16": 7,
+     "17": 7
+    },
+    "bw2": {
+     "13": 6,
+     "14": 6,
+     "15": 6,
+     "16": 6,
+     "17": 6
+    },
+    "br2": {
+     "13": 2,
+     "14": 2,
+     "15": 2,
+     "16": 2,
+     "17": 2
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "ar1",
+      "ar2",
+      "aw1",
+      "aw2",
+      "ar3"
+     ],
+     "limit": 5
+    },
+    "b": {
+     "roster": [
+      "br1",
+      "bw1",
+      "bw2",
+      "br2"
+     ],
+     "limit": 4
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [
+      "ar2",
+      "aw2"
+     ],
+     "drop": "ar3",
+     "free_agent": null
+    },
+    "b": {
+     "gives": [
+      "br1"
+     ],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "13": 18,
+      "14": 18,
+      "15": 18,
+      "16": 18,
+      "17": 18
+     },
+     "after": {
+      "13": 22,
+      "14": 22,
+      "15": 22,
+      "16": 22,
+      "17": 22
+     },
+     "regular_change": 8,
+     "playoff_change": 12,
+     "trade_value_change": 28,
+     "dropped": [
+      "ar3"
+     ]
+    },
+    "b": {
+     "before": {
+      "13": 21,
+      "14": 21,
+      "15": 21,
+      "16": 21,
+      "17": 21
+     },
+     "after": {
+      "13": 16,
+      "14": 16,
+      "15": 16,
+      "16": 16,
+      "17": 16
+     },
+     "regular_change": -10,
+     "playoff_change": -15,
+     "trade_value_change": -31,
+     "dropped": [
+      "br2"
+     ]
+    }
+   }
+  },
+  {
+   "name": "uneven 2-for-1: B names its drop, which overrides the automatic one",
+   "slots": {
+    "RB": 1,
+    "WR": 1
+   },
+   "flex": 0,
+   "superflex": 0,
+   "weeks": [
+    13,
+    14,
+    15,
+    16,
+    17
+   ],
+   "players": {
+    "ar1": {
+     "position": "RB",
+     "trade_value": 40
+    },
+    "ar2": {
+     "position": "RB",
+     "trade_value": 30
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 20
+    },
+    "aw2": {
+     "position": "WR",
+     "trade_value": 0
+    },
+    "ar3": {
+     "position": "RB",
+     "trade_value": 2
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 60
+    },
+    "bw1": {
+     "position": "WR",
+     "trade_value": 25
+    },
+    "bw2": {
+     "position": "WR",
+     "trade_value": 15
+    },
+    "br2": {
+     "position": "RB",
+     "trade_value": 1
+    }
+   },
+   "projections": {
+    "ar1": {
+     "13": 10,
+     "14": 10,
+     "15": 10,
+     "16": 10,
+     "17": 10
+    },
+    "ar2": {
+     "13": 9,
+     "14": 9,
+     "15": 9,
+     "16": 9,
+     "17": 9
+    },
+    "aw1": {
+     "13": 8,
+     "14": 8,
+     "15": 8,
+     "16": 8,
+     "17": 8
+    },
+    "aw2": {
+     "13": 4,
+     "14": 4,
+     "15": 4,
+     "16": 4,
+     "17": 4
+    },
+    "ar3": {
+     "13": 3,
+     "14": 3,
+     "15": 3,
+     "16": 3,
+     "17": 3
+    },
+    "br1": {
+     "13": 14,
+     "14": 14,
+     "15": 14,
+     "16": 14,
+     "17": 14
+    },
+    "bw1": {
+     "13": 7,
+     "14": 7,
+     "15": 7,
+     "16": 7,
+     "17": 7
+    },
+    "bw2": {
+     "13": 6,
+     "14": 6,
+     "15": 6,
+     "16": 6,
+     "17": 6
+    },
+    "br2": {
+     "13": 2,
+     "14": 2,
+     "15": 2,
+     "16": 2,
+     "17": 2
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "ar1",
+      "ar2",
+      "aw1",
+      "aw2",
+      "ar3"
+     ],
+     "limit": 5
+    },
+    "b": {
+     "roster": [
+      "br1",
+      "bw1",
+      "bw2",
+      "br2"
+     ],
+     "limit": 4
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [
+      "ar2",
+      "aw2"
+     ],
+     "drop": null,
+     "free_agent": null
+    },
+    "b": {
+     "gives": [
+      "br1"
+     ],
+     "drop": "bw2",
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "13": 18,
+      "14": 18,
+      "15": 18,
+      "16": 18,
+      "17": 18
+     },
+     "after": {
+      "13": 22,
+      "14": 22,
+      "15": 22,
+      "16": 22,
+      "17": 22
+     },
+     "regular_change": 8,
+     "playoff_change": 12,
+     "trade_value_change": 30,
+     "dropped": []
+    },
+    "b": {
+     "before": {
+      "13": 21,
+      "14": 21,
+      "15": 21,
+      "16": 21,
+      "17": 21
+     },
+     "after": {
+      "13": 16,
+      "14": 16,
+      "15": 16,
+      "16": 16,
+      "17": 16
+     },
+     "regular_change": -10,
+     "playoff_change": -15,
+     "trade_value_change": -45,
+     "dropped": [
+      "bw2"
+     ]
+    }
+   }
+  },
+  {
+   "name": "free-agent fill: an open roster spot is filled by a free agent on a bye in week 15",
+   "slots": {
+    "RB": 1,
+    "WR": 1
+   },
+   "flex": 1,
+   "superflex": 0,
+   "weeks": [
+    14,
+    15
+   ],
+   "players": {
+    "ar1": {
+     "position": "RB",
+     "trade_value": 40
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 20
+    },
+    "bw1": {
+     "position": "WR",
+     "trade_value": 35
+    },
+    "bw2": {
+     "position": "WR",
+     "trade_value": 4
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 10
+    },
+    "fr1": {
+     "position": "RB",
+     "trade_value": 12
+    }
+   },
+   "projections": {
+    "ar1": {
+     "14": 10,
+     "15": 10
+    },
+    "aw1": {
+     "14": 8,
+     "15": 8
+    },
+    "bw1": {
+     "14": 12,
+     "15": 12
+    },
+    "bw2": {
+     "14": 3,
+     "15": 3
+    },
+    "br1": {
+     "14": 5,
+     "15": 5
+    },
+    "fr1": {
+     "14": 7
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "ar1",
+      "aw1"
+     ],
+     "limit": 3
+    },
+    "b": {
+     "roster": [
+      "bw1",
+      "bw2",
+      "br1"
+     ],
+     "limit": 3
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [
+      "aw1"
+     ],
+     "drop": null,
+     "free_agent": "fr1"
+    },
+    "b": {
+     "gives": [
+      "bw1"
+     ],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "14": 18,
+      "15": 18
+     },
+     "after": {
+      "14": 29,
+      "15": 22
+     },
+     "regular_change": 11,
+     "playoff_change": 4,
+     "trade_value_change": 27,
+     "dropped": []
+    },
+    "b": {
+     "before": {
+      "14": 20,
+      "15": 20
+     },
+     "after": {
+      "14": 16,
+      "15": 16
+     },
+     "regular_change": -4,
+     "playoff_change": -4,
+     "trade_value_change": -15,
+     "dropped": []
+    }
+   }
+  },
+  {
+   "name": "flex and superflex together with tight ends: SUPERFLEX never re-seats the FLEX starter",
+   "slots": {
+    "QB": 1,
+    "RB": 1,
+    "WR": 1,
+    "TE": 1
+   },
+   "flex": 1,
+   "superflex": 1,
+   "weeks": [
+    14
+   ],
+   "players": {
+    "aq1": {
+     "position": "QB",
+     "trade_value": 60
+    },
+    "aq2": {
+     "position": "QB",
+     "trade_value": 20
+    },
+    "ar1": {
+     "position": "RB",
+     "trade_value": 50
+    },
+    "ar2": {
+     "position": "RB",
+     "trade_value": 40
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 30
+    },
+    "at1": {
+     "position": "TE",
+     "trade_value": 25
+    },
+    "at2": {
+     "position": "TE",
+     "trade_value": 5
+    },
+    "bq1": {
+     "position": "QB",
+     "trade_value": 55
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 45
+    },
+    "bw1": {
+     "position": "WR",
+     "trade_value": 28
+    },
+    "bw2": {
+     "position": "WR",
+     "trade_value": 12
+    },
+    "bt1": {
+     "position": "TE",
+     "trade_value": 15
+    }
+   },
+   "projections": {
+    "aq1": {
+     "14": 20
+    },
+    "aq2": {
+     "14": 5
+    },
+    "ar1": {
+     "14": 15
+    },
+    "ar2": {
+     "14": 12
+    },
+    "aw1": {
+     "14": 10
+    },
+    "at1": {
+     "14": 9
+    },
+    "at2": {
+     "14": 6
+    },
+    "bq1": {
+     "14": 18
+    },
+    "br1": {
+     "14": 14
+    },
+    "bw1": {
+     "14": 11
+    },
+    "bw2": {
+     "14": 8
+    },
+    "bt1": {
+     "14": 7
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "aq1",
+      "aq2",
+      "ar1",
+      "ar2",
+      "aw1",
+      "at1",
+      "at2"
+     ],
+     "limit": 8
+    },
+    "b": {
+     "roster": [
+      "bq1",
+      "br1",
+      "bw1",
+      "bw2",
+      "bt1"
+     ],
+     "limit": 6
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [
+      "at2"
+     ],
+     "drop": null,
+     "free_agent": null
+    },
+    "b": {
+     "gives": [
+      "bw2"
+     ],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "14": 72
+     },
+     "after": {
+      "14": 74
+     },
+     "regular_change": 2,
+     "playoff_change": 0,
+     "trade_value_change": 7,
+     "dropped": []
+    },
+    "b": {
+     "before": {
+      "14": 58
+     },
+     "after": {
+      "14": 56
+     },
+     "regular_change": -2,
+     "playoff_change": 0,
+     "trade_value_change": -7,
+     "dropped": []
+    }
+   }
+  },
+  {
+   "slots": {
+    "RB": 1,
+    "WR": 1
+   },
+   "flex": 0,
+   "superflex": 0,
+   "weeks": [
+    14
+   ],
+   "players": {
+    "ar1": {
+     "position": "RB",
+     "trade_value": 10
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 10
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 10
+    },
+    "fr1": {
+     "position": "WR",
+     "trade_value": 5
+    }
+   },
+   "projections": {
+    "ar1": {
+     "14": 5
+    },
+    "aw1": {
+     "14": 5
+    },
+    "br1": {
+     "14": 5
+    },
+    "fr1": {
+     "14": 5
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "ar1",
+      "aw1"
+     ],
+     "limit": 2
+    },
+    "b": {
+     "roster": [
+      "br1"
+     ],
+     "limit": 2
+    }
+   },
+   "name": "error: a free agent with no open roster spot",
+   "package": {
+    "a": {
+     "gives": [],
+     "drop": null,
+     "free_agent": "fr1"
+    },
+    "b": {
+     "gives": [],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expect_error": true
+  },
+  {
+   "slots": {
+    "RB": 1,
+    "WR": 1
+   },
+   "flex": 0,
+   "superflex": 0,
+   "weeks": [
+    14
+   ],
+   "players": {
+    "ar1": {
+     "position": "RB",
+     "trade_value": 10
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 10
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 10
+    },
+    "fr1": {
+     "position": "WR",
+     "trade_value": 5
+    }
+   },
+   "projections": {
+    "ar1": {
+     "14": 5
+    },
+    "aw1": {
+     "14": 5
+    },
+    "br1": {
+     "14": 5
+    },
+    "fr1": {
+     "14": 5
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "ar1",
+      "aw1"
+     ],
+     "limit": 2
+    },
+    "b": {
+     "roster": [
+      "br1"
+     ],
+     "limit": 2
+    }
+   },
+   "name": "error: a named drop that is not on the side's roster after the trade",
+   "package": {
+    "a": {
+     "gives": [
+      "ar1"
+     ],
+     "drop": "ar1",
+     "free_agent": null
+    },
+    "b": {
+     "gives": [
+      "br1"
+     ],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expect_error": true
+  }
+ ]
+}

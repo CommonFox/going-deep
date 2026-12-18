@@ -8,6 +8,10 @@ superset of a dedicated slot (one position only). That proof doesn't depend on w
 being filled is a point total or a specific player, so this is the identical algorithm with player
 identity carried through instead of discarded.
 
+`frontend/src/lib/lineupFill.ts` is a line-for-line TypeScript twin of `fill_lineup`; a change here
+changes it too, and `tests/fixtures/trade_eval_cases.json` (read by both languages' tests) is what
+keeps the two in step.
+
 Any position not in `_FLEX_POSITIONS` — the ESPN league's punter (`P`) included — is dedicated
 only: it fills from its own slot and never leaks into FLEX or SUPERFLEX.
 """
