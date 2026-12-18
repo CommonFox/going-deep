@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLeague } from '../state/LeagueContext'
 import { DataTable, type Column } from '../components/DataTable/DataTable'
+import { CsvActions, PositionChips } from '../components/RankingControls/RankingControls'
 import { DetailPanel } from '../components/DetailPanel/DetailPanel'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
@@ -17,7 +18,6 @@ import { ErrorState } from '../components/ErrorState/ErrorState'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
-import { copyText, downloadCsv as downloadCsvFile } from '../lib/csv'
 import { fetchRosterTagInputs } from '../lib/rankingShared'
 import { getRowKey } from '../lib/rowKey'
 import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
@@ -104,7 +104,6 @@ export function WeeklyRankings() {
   const [onlyTeam, setOnlyTeam] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [compare, setCompare] = useState<string[]>([])
-  const [copyStatus, setCopyStatus] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -253,14 +252,6 @@ export function WeeklyRankings() {
 
   const csv = () => rankingsCsv(filtered.slice().sort((a, b) => (ranks.get(a.player_id) ?? Infinity) - (ranks.get(b.player_id) ?? Infinity)), ranks, tags)
 
-  async function copyCsv() {
-    setCopyStatus(await copyText(csv(), filtered.length))
-  }
-
-  function downloadCsv() {
-    downloadCsvFile(csv(), `weekly-rankings-${leagueKey}-${season}-w${week}.csv`)
-  }
-
   return (
     <div className={styles.page}>
       <h1>Weekly Rankings</h1>
@@ -319,19 +310,7 @@ export function WeeklyRankings() {
       )}
 
       <div className={styles.controls}>
-        <div className={styles.chips} role="group" aria-label="Position">
-          {POSITION_CHIPS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              className={`mono ${styles.chip}`}
-              aria-pressed={position === chip}
-              onClick={() => setPosition(chip)}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
+        <PositionChips chips={POSITION_CHIPS} value={position} onChange={setPosition} />
         <div className={styles.search}>
           <input
             type="search"
@@ -361,11 +340,11 @@ export function WeeklyRankings() {
             </ul>
           )}
         </div>
-        <div className={styles.actions}>
-          <button type="button" className={styles.button} onClick={copyCsv}>Copy</button>
-          <button type="button" className={styles.button} onClick={downloadCsv}>Download CSV</button>
-          <span className={`mono ${styles.status}`} role="status">{copyStatus}</span>
-        </div>
+        <CsvActions
+          csv={csv}
+          rowCount={filtered.length}
+          fileName={`weekly-rankings-${leagueKey}-${season}-w${week}.csv`}
+        />
       </div>
 
       <p className="mono caption">

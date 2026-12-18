@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useLeague } from '../state/LeagueContext'
+import { CsvActions, PositionChips } from '../components/RankingControls/RankingControls'
 import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
@@ -26,6 +27,7 @@ import {
   filterStreamers,
   latestStreamerWeek,
   playoffWeeks,
+  shownWeeks,
   streamersCsv,
   type StreamerPlayer,
   type StreamerProjectionRow,
@@ -59,7 +61,6 @@ export function Streamers() {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [position, setPosition] = useState<string>('ALL')
-  const [copyStatus, setCopyStatus] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -113,11 +114,12 @@ export function Streamers() {
     return map
   }, [state, players])
 
-  const playoff = playoffWeeks(week)
+  const shown = useMemo(() => shownWeeks(week), [week])
+  const playoff = useMemo(() => playoffWeeks(week), [week])
   const columns = useMemo<Column<StreamerPlayer>[]>(() => {
-    const weekColumns: Column<StreamerPlayer>[] = [0, 1, 2].map((index) => ({
+    const weekColumns: Column<StreamerPlayer>[] = shown.map((shownWeek, index) => ({
       key: `week${index}`,
-      header: `Week ${week + index}`,
+      header: `Week ${shownWeek}`,
       sortable: true,
       accessor: (p) => cellSort(p.cells[index].cell),
       render: (p) => (
@@ -134,7 +136,7 @@ export function Streamers() {
       ...weekColumns,
       {
         key: 'average',
-        header: `Average (${week}-${week + 2})`,
+        header: shown.length > 0 ? `Average (${shown[0]}-${shown[shown.length - 1]})` : 'Average',
         sortable: true,
         accessor: (p) => p.average,
         render: (p) => (p.average == null ? unknown() : p.average.toFixed(2)),
@@ -165,7 +167,7 @@ export function Streamers() {
         },
       },
     ]
-  }, [week, playoff, tags])
+  }, [week, shown, playoff, tags])
 
   if (state.status === 'loading') return <LoadingState label="Loading streamers…" />
   if (state.status === 'error') {
@@ -179,25 +181,6 @@ export function Streamers() {
 
   const csv = () => streamersCsv(filtered, tags, week)
 
-  async function copyCsv() {
-    try {
-      await navigator.clipboard.writeText(csv())
-      setCopyStatus(`Copied ${filtered.length} rows`)
-    } catch {
-      setCopyStatus('Copy failed — use Download CSV')
-    }
-  }
-
-  function downloadCsv() {
-    const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `streamers-${leagueKey}-${season}-w${week}.csv`
-    link.click()
-    // Revoking right after click() cancels the download in some browsers.
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-
   return (
     <div className={styles.page}>
       <h1>Streamers</h1>
@@ -206,24 +189,12 @@ export function Streamers() {
       </p>
 
       <div className={styles.controls}>
-        <div className={styles.chips} role="group" aria-label="Position">
-          {STREAMER_CHIPS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              className={`mono ${styles.chip}`}
-              aria-pressed={position === chip}
-              onClick={() => setPosition(chip)}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-        <div className={styles.actions}>
-          <button type="button" className={styles.button} onClick={copyCsv}>Copy</button>
-          <button type="button" className={styles.button} onClick={downloadCsv}>Download CSV</button>
-          <span className={`mono ${styles.status}`} role="status">{copyStatus}</span>
-        </div>
+        <PositionChips chips={STREAMER_CHIPS} value={position} onChange={setPosition} />
+        <CsvActions
+          csv={csv}
+          rowCount={filtered.length}
+          fileName={`streamers-${leagueKey}-${season}-w${week}.csv`}
+        />
       </div>
 
       <p className="mono caption">{filtered.length} players</p>

@@ -55,6 +55,14 @@ export function weekCell(row: StreamerProjectionRow | undefined): WeekCell {
   return { kind: 'points', points: row.sleeper_points }
 }
 
+/** The as-of week and the next two, stopping at week 17: weeks after it are not fantasy weeks and
+ * the table holds no rows for them. */
+export function shownWeeks(asOfWeek: number): number[] {
+  const weeks: number[] = []
+  for (let week = asOfWeek; week < asOfWeek + WEEKS_AHEAD && week <= PLAYOFF_LAST_WEEK; week++) weeks.push(week)
+  return weeks
+}
+
 export function playoffWeeks(asOfWeek: number): number[] {
   const weeks: number[] = []
   for (let week = Math.max(asOfWeek, PLAYOFF_FIRST_WEEK); week <= PLAYOFF_LAST_WEEK; week++) weeks.push(week)
@@ -76,7 +84,7 @@ export function buildStreamers(rows: StreamerProjectionRow[], asOfWeek: number):
     byPlayer.set(row.player_id, weeks)
   }
 
-  const shown = Array.from({ length: WEEKS_AHEAD }, (_, index) => asOfWeek + index)
+  const shown = shownWeeks(asOfWeek)
   const playoff = playoffWeeks(asOfWeek)
   const players: StreamerPlayer[] = []
   for (const weeks of byPlayer.values()) {
@@ -114,12 +122,12 @@ export function streamersCsv(
   tags: Map<string, RosterTag | null>,
   asOfWeek: number,
 ): string {
-  const shown = Array.from({ length: WEEKS_AHEAD }, (_, index) => asOfWeek + index)
+  const shown = shownWeeks(asOfWeek)
   const playoff = playoffWeeks(asOfWeek)
   const header = [
     'Player', 'Team', 'Pos',
     ...shown.map((week) => `Week ${week}`),
-    `Average (weeks ${shown[0]}-${shown[shown.length - 1]})`,
+    ...(shown.length > 0 ? [`Average (weeks ${shown[0]}-${shown[shown.length - 1]})`] : []),
     ...(playoff.length > 0 ? [`Playoff average (weeks ${playoff[0]}-${playoff[playoff.length - 1]})`] : []),
     `In-house (week ${asOfWeek})`,
     'Roster',
@@ -129,7 +137,7 @@ export function streamersCsv(
     return [
       player.player_name, player.team, player.position,
       ...player.cells.map((entry) => cellText(entry.cell)),
-      player.average,
+      ...(shown.length > 0 ? [player.average] : []),
       ...(playoff.length > 0 ? [player.playoffAverage] : []),
       player.inhouse,
       tag ? ROSTER_TAG_LABELS[tag] : null,
