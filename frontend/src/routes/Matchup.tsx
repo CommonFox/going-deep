@@ -13,12 +13,12 @@ import { StatTile } from '../components/StatTile/StatTile'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
+import { isAvailable } from '../lib/manifest'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
 import {
   MATCHUP_WEEKS,
   flagLines,
+  matchupSeason,
   sortedByWeek,
   stateLine,
   totalLabel,
@@ -29,35 +29,41 @@ import styles from './Matchup.module.css'
 type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; rows: MatchupRow[]; season: number }
+  | { status: 'ready'; rows: MatchupRow[]; season: number | null }
 
 export function Matchup() {
-  const { leagueKey } = useLeague()
-  const [state, setState] = useState<State>({ status: 'loading' })
+  const { leagueKey, manifest } = useLeague()
+  // Tagged with the league it was loaded for, so the toggle can never label one league's rows as
+  // another's while the next fetch is in flight.
+  const [loaded, setLoaded] = useState<{ leagueKey: string; state: State }>({
+    leagueKey,
+    state: { status: 'loading' },
+  })
   const [retryToken, setRetryToken] = useState(0)
+  const state: State = loaded.leagueKey === leagueKey ? loaded.state : { status: 'loading' }
 
   useEffect(() => {
     let cancelled = false
+    const finish = (next: State) => {
+      if (!cancelled) setLoaded({ leagueKey, state: next })
+    }
 
     async function load() {
-      setState({ status: 'loading' })
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
-        const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
-        if (!current) throw new Error(`no current week published for league "${leagueKey}"`)
-
+        const season = matchupSeason(manifest, leagueKey)
+        if (season == null) return finish({ status: 'ready', rows: [], season: null })
         const files = await Promise.all(
           MATCHUP_WEEKS.filter((week) =>
-            isAvailable(manifest, 'matchup_projection', { ...current, week }),
+            isAvailable(manifest, 'matchup_projection', { league_key: leagueKey, season, week }),
           ).map((week) =>
-            fetchExportFile<MatchupRow[]>(tableFilePath('matchup_projection', { ...current, week })),
+            fetchExportFile<MatchupRow[]>(
+              tableFilePath('matchup_projection', { league_key: leagueKey, season, week }),
+            ),
           ),
         )
-        if (!cancelled) setState({ status: 'ready', rows: files.flat(), season: current.season })
+        finish({ status: 'ready', rows: files.flat(), season })
       } catch (error) {
-        if (!cancelled) {
-          setState({ status: 'error', message: error instanceof Error ? error.message : String(error) })
-        }
+        finish({ status: 'error', message: error instanceof Error ? error.message : String(error) })
       }
     }
 
@@ -65,11 +71,19 @@ export function Matchup() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   if (state.status === 'loading') return <LoadingState label="Loading matchup…" />
   if (state.status === 'error') {
-    return <ErrorState message={state.message} onRetry={() => setRetryToken((token) => token + 1)} />
+    return (
+      <ErrorState
+        message={state.message}
+        onRetry={() => {
+          setLoaded({ leagueKey, state: { status: 'loading' } })
+          setRetryToken((token) => token + 1)
+        }}
+      />
+    )
   }
 
   const rows = sortedByWeek(state.rows)
@@ -77,7 +91,9 @@ export function Matchup() {
   return (
     <div>
       <h1>Matchup</h1>
-      <p className="mono caption">Weeks 16 and 17 · {state.season} season</p>
+      <p className="mono caption">
+        Weeks 16 and 17{state.season != null ? ` · ${state.season} season` : ''}
+      </p>
       <p className="caption">
         Each total is that team’s best lineup on today’s rosters and projections, kickers and punters
         included. The opponent’s lineup is never shown.

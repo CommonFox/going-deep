@@ -7,12 +7,20 @@ each total equals the sum of that side's optimal lineup; bye and elimination sta
 unprojected starter is flagged.
 """
 
-import pandas as pd
+import json
 
+import pandas as pd
+import pytest
+
+from src.export.shape import to_json_rows
 from src.gold.matchup import (
+    espn_losers,
     espn_pairings,
+    league_rows,
+    lineup_summary,
     lost_playoff_week,
     matchup_row,
+    sleeper_losers,
     sleeper_pairings,
     sleeper_seeds,
     team_projection,
@@ -154,16 +162,45 @@ def test_a_lost_playoff_round_eliminates_every_later_week_but_not_its_own():
     assert week_state(6, 15, pairings, seed=5, playoff_teams=6, lost_week=15) == "matchup"
 
 
-def test_lost_playoff_week_needs_a_decided_round_that_the_team_lost():
-    pairings = {15: [(6, 2)]}
-    scores = {15: {6: 100.0, 2: 120.0}}
-    assert lost_playoff_week(6, pairings, scores, decided={15}, playoff_start=15, before=16) == 15
-    assert lost_playoff_week(2, pairings, scores, decided={15}, playoff_start=15, before=16) is None
-    # The same scores in a round still being played decide nothing.
-    assert lost_playoff_week(6, pairings, scores, decided=set(), playoff_start=15, before=16) is None
+def test_lost_playoff_week_is_the_first_decided_playoff_round_the_team_lost():
+    losers = {15: {6}}
+    assert lost_playoff_week(6, losers, playoff_start=15, before=16) == 15
+    assert lost_playoff_week(2, losers, playoff_start=15, before=16) is None
     # A loss before the playoffs began is a regular-season game.
-    assert lost_playoff_week(6, {14: [(6, 2)]}, {14: {6: 1.0, 2: 2.0}}, decided={14},
-                             playoff_start=15, before=16) is None
+    assert lost_playoff_week(6, {14: {6}}, playoff_start=15, before=16) is None
+    # A loss in the week asked about is not "before" it.
+    assert lost_playoff_week(6, {16: {6}}, playoff_start=15, before=16) is None
+
+
+def test_sleeper_loser_is_the_lower_score_of_a_decided_week_only():
+    pairings = {15: [(6, 2)], 16: [(6, 9)]}
+    scores = {15: {6: 100.0, 2: 120.0}, 16: {6: 1.0, 9: 2.0}}
+    assert sleeper_losers(pairings, scores, decided={15}) == {15: {6}}
+    assert sleeper_losers(pairings, scores, decided=set()) == {}
+    # Sleeper declares no winner for a tie, so nobody is named a loser.
+    assert sleeper_losers({15: [(6, 2)]}, {15: {6: 100.0, 2: 100.0}}, decided={15}) == {}
+
+
+def test_espn_declared_winner_decides_even_when_the_points_tie():
+    rows = pd.DataFrame({
+        "matchupPeriodId": [15, 15, 15],
+        "away_team": [6.0, 4.0, None],
+        "home_team": [2, 5, 10],
+        "winner": ["HOME", "UNDECIDED", "UNDECIDED"],
+    })
+    # Team 6 lost at home-team 2's tiebreak on equal points; the undecided round and the bye name nobody.
+    assert espn_losers(rows) == {15: {6}}
+
+
+def test_a_declared_tiebreak_loss_eliminates_and_a_confirmed_bye_is_not_pending():
+    losers = espn_losers(pd.DataFrame({
+        "matchupPeriodId": [15], "away_team": [6.0], "home_team": [2], "winner": ["HOME"],
+    }))
+    lost = lost_playoff_week(6, losers, playoff_start=15, before=16)
+    assert week_state(6, 16, {16: [(2, 9)]}, seed=5, playoff_teams=6, lost_week=lost) == "eliminated"
+    # Pairings exist for the week and list me without an opponent: a bye, not an unassigned opponent.
+    assert week_state(3, 16, {16: [(2, 9), (3, None)]}, seed=1, playoff_teams=6, lost_week=None) == "bye"
+    assert week_state(3, 16, {16: []}, seed=1, playoff_teams=6, lost_week=None) == "pending"
 
 
 # --- the row the export carries ------------------------------------------------------------------
@@ -180,7 +217,7 @@ def test_a_matchup_row_carries_totals_and_counts_never_the_opponents_players():
     }
 
 
-def test_bye_keeps_my_total_and_eliminated_keeps_none():
+def test_a_bye_or_pending_week_still_shows_my_own_total_and_eliminated_shows_none():
     mine = {"total": 80.0, "unprojected": [], "open_slots": 0}
     bye = matchup_row("espn", 2026, 16, "bye", None, mine, None)
     assert bye["my_total"] == 80.0
@@ -188,3 +225,102 @@ def test_bye_keeps_my_total_and_eliminated_keeps_none():
     gone = matchup_row("espn", 2026, 16, "eliminated", None, mine, None)
     assert gone["my_total"] is None
     assert gone["my_unprojected"] == []
+
+
+# --- my side comes from optimal_lineup; no projection means no total ------------------------------
+
+def test_my_side_is_summed_unrounded_from_the_lineup_table():
+    optimal = pd.DataFrame({
+        "slot": ["QB1", "K1", "P1", "DST1"],
+        "player_id": ["q1", "k1", "p1", None],
+        "player_name": ["Quinn", "Kip", "Pat", None],
+        "projected_points": [20.123456, 8.654321, None, None],
+    })
+    result = lineup_summary(optimal)
+    assert result["total"] == pytest.approx(20.123456 + 8.654321, abs=1e-12)
+    assert result["unprojected"] == ["Pat"]
+    assert result["open_slots"] == 1
+
+
+def test_a_side_with_no_projected_starter_has_no_total_rather_than_zero():
+    optimal = pd.DataFrame({
+        "slot": ["P1"], "player_id": ["p1"], "player_name": ["Pat"], "projected_points": [None],
+    })
+    assert lineup_summary(optimal)["total"] is None
+    punter_only = roster(("p1", "Pat", "P"))
+    slots = {"QB": 0, "RB": 0, "WR": 0, "TE": 0, "K": 0, "DST": 0, "P": 1}
+    result = team_projection(punter_only, points(), slots, flex=0, superflex=0)
+    assert result["total"] is None
+    assert result["unprojected"] == ["Pat"]
+
+
+# --- build to export: the contract the page reads ------------------------------------------------
+
+def _league_fixture():
+    """Team 1 is mine, team 2 the opponent. Week 16: the opponent's kicker is priced by the
+    in-house model (8.5) over Sleeper's 11.0, so a build that skips the model, or reads the wrong
+    week or team, lands on a different number."""
+    slots = {"QB": 1, "RB": 0, "WR": 0, "TE": 0, "K": 1, "DST": 0, "P": 1}
+    rosters = pd.DataFrame({
+        "team_id": [1, 1, 2, 2, 2, 3],
+        "team_name": ["Me", "Me", "Rivals ", "Rivals ", "Rivals ", "Other"],
+        "player_id": ["mq", "mk", "oq", "ok", "op", "xq"],
+        "player_name": ["My Quinn", "My Kip", "Secret Quinn", "Secret Kai", "Secret Pat", "Xavier"],
+        "position": ["QB", "K", "QB", "K", "P", "QB"],
+    })
+    weekly = pd.DataFrame({
+        "player_id": ["mq", "oq", "ok", "xq", "mq", "oq"],
+        "week": [16, 16, 16, 16, 17, 17],
+        "position": ["QB", "QB", "K", "QB", "QB", "QB"],
+        "sleeper_points": [20.0, 18.0, 11.0, 99.0, 21.0, 19.0],
+    })
+    model = pd.DataFrame({
+        "player_id": ["ok"], "week": [16], "position": ["K"], "projected_points": [8.5],
+    })
+    optimal = pd.DataFrame({
+        "week": [16, 16, 16, 17, 17, 17],
+        "slot": ["QB1", "K1", "P1"] * 2,
+        "player_id": ["mq", "mk", None, "mq", "mk", None],
+        "player_name": ["My Quinn", "My Kip", None, "My Quinn", "My Kip", None],
+        "projected_points": [20.0, 7.25, None, 21.0, 6.5, None],
+    })
+    return slots, rosters, apply_specialist_projections(weekly, model), optimal
+
+
+def test_league_rows_price_the_opponent_by_the_model_and_leave_their_players_out_of_the_export():
+    slots, rosters, priced, optimal = _league_fixture()
+    rows = league_rows(
+        "espn", 2026, slots, 0, 0, rosters, priced, optimal,
+        pairings={16: [(1, 2), (3, None)]}, losers={}, mine_id=1, seed=1, playoff_teams=6,
+        playoff_start=15,
+    )
+    week16, week17 = rows
+    assert week16["state"] == "matchup"
+    assert week16["opponent_name"] == "Rivals"
+    assert week16["my_total"] == 27.25
+    # QB 18.0 + model-priced K 8.5; the punter has no projection and is counted, not named.
+    assert week16["opponent_total"] == 26.5
+    assert week16["opponent_unprojected_count"] == 1
+    assert week16["my_unprojected"] == []
+    assert week16["my_open_slots"] == 1
+    # Week 17 has no pairing listed yet.
+    assert week17["state"] == "pending"
+    assert week17["my_total"] == 27.5
+    assert week17["opponent_total"] is None
+
+    exported = json.dumps(to_json_rows(pd.DataFrame(rows), ["week"]))
+    for player_id in ("oq", "ok", "op"):
+        assert f'"{player_id}"' not in exported
+    assert "Secret" not in exported
+    assert '"opponent_unprojected_count": 1' in exported
+
+
+def test_league_rows_for_an_eliminated_team_carry_no_totals():
+    slots, rosters, priced, optimal = _league_fixture()
+    rows = league_rows(
+        "espn", 2026, slots, 0, 0, rosters, priced, optimal,
+        pairings={16: [(1, 2)]}, losers={15: {1}}, mine_id=1, seed=5, playoff_teams=6,
+        playoff_start=15,
+    )
+    assert [row["state"] for row in rows] == ["eliminated", "eliminated"]
+    assert all(row["my_total"] is None for row in rows)

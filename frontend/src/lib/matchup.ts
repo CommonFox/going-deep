@@ -4,6 +4,8 @@
  * here compares them: no win probability, no margin, no verdict (#114's house style). "Matchup" is
  * the head-to-head pairing, as CONTEXT.md uses it. */
 
+import type { Manifest } from './manifest'
+
 export const MATCHUP_WEEKS = [16, 17] as const
 
 export type MatchupState = 'matchup' | 'bye' | 'eliminated' | 'pending'
@@ -22,8 +24,17 @@ export interface MatchupRow {
   opponent_open_slots: number | null
 }
 
+/** The season of the selected league's matchup files, read from the manifest the shell already
+ * fetched; null when the league has none. */
+export function matchupSeason(manifest: Manifest, leagueKey: string): number | null {
+  const entry = manifest.available.find(
+    (item) => item.table === 'matchup_projection' && item.league_key === leagueKey,
+  )
+  return entry ? entry.season : null
+}
+
 export function totalLabel(total: number | null): string {
-  return total == null ? '—' : total.toFixed(2)
+  return total == null ? 'Not projected' : total.toFixed(2)
 }
 
 export function stateLine(row: MatchupRow): string {

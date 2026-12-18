@@ -26,7 +26,7 @@ def _native(value):
     it implements no `.item()`, being a pandas type rather than a numpy scalar, so it would
     otherwise fall through to `json.dumps` unconverted and raise.
     """
-    if isinstance(value, np.ndarray):
+    if isinstance(value, (list, np.ndarray)):
         return [_native(item) for item in value]
     if pd.isna(value):
         return None

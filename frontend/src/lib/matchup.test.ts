@@ -3,7 +3,7 @@
  * no projection on either side, totals only (roadmap #136), no win probability or verdict (#114).
  */
 import { describe, expect, it } from 'vitest'
-import { MATCHUP_WEEKS, flagLines, sortedByWeek, stateLine, totalLabel, type MatchupRow } from './matchup'
+import { MATCHUP_WEEKS, flagLines, matchupSeason, sortedByWeek, stateLine, totalLabel, type MatchupRow } from './matchup'
 
 function row(overrides: Partial<MatchupRow> = {}): MatchupRow {
   return {
@@ -32,9 +32,9 @@ describe('totalLabel', () => {
   it('shows two decimals', () => {
     expect(totalLabel(141.5)).toBe('141.50')
   })
-  it('shows a real zero as 0.00 and a missing total as a dash, never zero', () => {
+  it('shows a real zero as 0.00 and a missing total as not projected, never zero', () => {
     expect(totalLabel(0)).toBe('0.00')
-    expect(totalLabel(null)).toBe('—')
+    expect(totalLabel(null)).toBe('Not projected')
   })
 })
 
@@ -83,6 +83,21 @@ describe('flagLines', () => {
       'Your lineup has 1 slot with no eligible player.',
       'The opponent’s lineup has 2 slots with no eligible player.',
     ])
+  })
+})
+
+describe('matchupSeason', () => {
+  const entry = (league_key: string, season: number, week: number, table = 'matchup_projection') => ({
+    table, league_key, season, week,
+  })
+  it('reads the season off the selected league’s own matchup files in the manifest', () => {
+    const manifest = {
+      built_at: '', schema_version: 1,
+      available: [entry('espn', 2025, 16), entry('sleeper', 2026, 16), entry('sleeper', 2026, 15, 'optimal_lineup')],
+    }
+    expect(matchupSeason(manifest, 'sleeper')).toBe(2026)
+    expect(matchupSeason(manifest, 'espn')).toBe(2025)
+    expect(matchupSeason(manifest, 'yahoo')).toBeNull()
   })
 })
 

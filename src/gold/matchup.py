@@ -10,12 +10,15 @@ file each.
 
 ## One lineup rule for both sides
 
-Each side is seated by exactly the code the lineup page uses: `split_by_projection` pulls out
-rostered players with no weekly number, `fill_lineup` seats the rest, `backfill_unprojected` puts an
-unprojected player into a dedicated slot with no other candidate, and the points come from
-`apply_specialist_projections`, so kickers and punters are priced by the in-house model in every
-week it covers. The opponent therefore gets no kinder or harsher rule than my own lineup, and my
-total equals `optimal_lineup`'s summed points for the same week.
+My side is read straight from `optimal_lineup`, the table the lineup page shows, so the two pages
+can never disagree. The opponent is seated by exactly the code that built it: `split_by_projection`
+pulls out rostered players with no weekly number, `fill_lineup` seats the rest,
+`backfill_unprojected` puts an unprojected player into a dedicated slot with no other candidate, and
+the points come from `apply_specialist_projections`, so kickers and punters are priced by the
+in-house model in every week it covers. Totals stay unrounded here; the page rounds for display, so
+a total always equals the sum of its slots.
+
+A side with no projected starter has no total (null), never 0.00, which would read as a real score.
 
 A starter with no projection (a backfilled slot) adds nothing to the total and is flagged: by name
 on my side, as a count only on the opponent's. A slot nobody eligible could fill is counted too, so
@@ -34,7 +37,8 @@ week carry no `matchup_id` and ESPN's schedule simply stops — so "I don't know
 the ordinary state for week 16 now and week 17 until week 16 settles. States, in precedence order:
 
 - `eliminated`: outside the playoff field (seed worse than the field size), or lost a decided
-  playoff round before this week. Sleeper has no seed field, so seeds are ranked here from wins,
+  playoff round before this week — by ESPN's declared winner, or for Sleeper by the higher score in
+  a week its `last_scored_leg` has passed. Sleeper has no seed field, so seeds are ranked here from wins,
   then points scored — the order the regular season sets the bracket by. ESPN's own `playoffSeed`
   is used as is.
 - `matchup`: paired.
@@ -80,21 +84,36 @@ def team_projection(
 
     `team` is `player_id`, `player_name`, `position` (`league_rosters`' columns); `points` is
     `player_id`/`points` for the week. Returns the summed points of every slot a projected player
-    fills, the names seated without a projection, and how many slots are still open.
+    fills (`None` when none does), the names seated without a projection, and how many slots are still open.
     """
     candidates, missing = split_by_projection(team, points)
     assignment, total = fill_lineup(candidates, slots, flex, superflex)
     assignment = backfill_unprojected(assignment, slots, missing)
 
     seated = {player_id for player_id in assignment.values() if player_id}
+    projected = {player_id for player_id, _, _ in candidates} & seated
     unprojected = sorted(
         row.player_name for row in missing.itertuples()
         if pd.notna(row.player_id) and row.player_id in seated
     )
     return {
-        "total": round(total, 2),
+        "total": total if projected else None,
         "unprojected": unprojected,
         "open_slots": sum(1 for player_id in assignment.values() if player_id is None),
+    }
+
+
+def lineup_summary(optimal: pd.DataFrame) -> dict:
+    """My side of one (league, week) from `optimal_lineup`'s rows (`slot`, `player_id`,
+    `player_name`, `projected_points`): the same total, unprojected names and open slots
+    `team_projection` returns for the opponent."""
+    points = optimal["projected_points"].dropna()
+    return {
+        "total": float(points.sum()) if len(points) else None,
+        "unprojected": sorted(
+            optimal[optimal["player_id"].notna() & optimal["projected_points"].isna()]["player_name"]
+        ),
+        "open_slots": int(optimal["player_id"].isna().sum()),
     }
 
 
@@ -134,22 +153,43 @@ def sleeper_seeds(rosters: pd.DataFrame) -> dict[int, int]:
     return {int(roster): seed for seed, roster in enumerate(ranked["roster_id"], start=1)}
 
 
-def lost_playoff_week(
-    team: int, pairings: Pairings, scores: dict[int, dict[int, float]], decided: set[int],
-    playoff_start: int, before: int,
-) -> int | None:
-    """The first decided playoff week before `before` in which `team` scored less than its
-    opponent, else `None`. A week still being played, or before the playoffs, decides nothing."""
-    for week in range(playoff_start, before):
-        if week not in decided:
-            continue
+def sleeper_losers(
+    pairings: Pairings, scores: dict[int, dict[int, float]], decided: set[int],
+) -> dict[int, set[int]]:
+    """`week -> teams that lost` for each decided week, the lower score of a pair; a tie names
+    nobody, since Sleeper declares no winner to break it."""
+    losers: dict[int, set[int]] = {}
+    for week in decided:
         for first, second in pairings.get(week, []):
-            if second is None or team not in (first, second):
+            if second is None:
                 continue
-            other = second if team == first else first
             week_scores = scores.get(week, {})
-            if week_scores.get(team, 0.0) < week_scores.get(other, 0.0):
-                return week
+            a, b = week_scores.get(first, 0.0), week_scores.get(second, 0.0)
+            if a != b:
+                losers.setdefault(week, set()).add(first if a < b else second)
+    return losers
+
+
+def espn_losers(rows: pd.DataFrame) -> dict[int, set[int]]:
+    """`week -> teams that lost` from ESPN's own declared `winner` (`HOME` or `AWAY`), so a
+    tiebreak loss on equal points still counts. `UNDECIDED` rows name nobody."""
+    losers: dict[int, set[int]] = {}
+    for row in rows.itertuples():
+        if row.winner not in ("HOME", "AWAY") or pd.isna(row.away_team):
+            continue
+        loser = row.away_team if row.winner == "HOME" else row.home_team
+        losers.setdefault(int(row.matchupPeriodId), set()).add(int(loser))
+    return losers
+
+
+def lost_playoff_week(
+    team: int, losers: dict[int, set[int]], playoff_start: int, before: int,
+) -> int | None:
+    """The first playoff week before `before` in which `team` lost a decided round, else `None`.
+    A round still being played, or before the playoffs, decides nothing."""
+    for week in range(playoff_start, before):
+        if team in losers.get(week, set()):
+            return week
     return None
 
 
@@ -195,12 +235,9 @@ def matchup_row(
     }
 
 
-def _league_inputs(league_key: str, mine_id: int) -> tuple[Pairings, dict, dict, set[int], int, int]:
-    """`(pairings, scores by week and team, seeds, weeks decided for my team, playoff field size,
-    first playoff week)` for one league, read from its raw matchup, roster and settings tables.
-
-    ESPN marks each matchup decided on its own, so a week counts as decided here once my own
-    matchup in it is — another matchup still being played does not hold mine open."""
+def _league_inputs(league_key: str) -> tuple[Pairings, dict[int, set[int]], dict, int, int]:
+    """`(pairings, losers by week, seeds, playoff field size, first playoff week)` for one
+    league, read from its raw matchup, roster and settings tables."""
     if league_key == "sleeper":
         rows = q("SELECT week, roster_id, matchup_id, points FROM sleeper_matchups")
         league = q("SELECT * FROM sleeper_league").iloc[0]
@@ -212,8 +249,9 @@ def _league_inputs(league_key: str, mine_id: int) -> tuple[Pairings, dict, dict,
         for row in rows.itertuples():
             scores.setdefault(int(row.week), {})[int(row.roster_id)] = float(row.points)
         decided = set(range(1, int(league["settings.last_scored_leg"]) + 1))
+        pairings = sleeper_pairings(rows)
         return (
-            sleeper_pairings(rows), scores, sleeper_seeds(rosters), decided,
+            pairings, sleeper_losers(pairings, scores, decided), sleeper_seeds(rosters),
             int(league["settings.playoff_teams"]), int(league["settings.playoff_week_start"]),
         )
     rows = q(
@@ -223,20 +261,57 @@ def _league_inputs(league_key: str, mine_id: int) -> tuple[Pairings, dict, dict,
     )
     league = q("SELECT * FROM espn_league").iloc[0]
     teams = q("SELECT id, playoffSeed FROM espn_teams")
-    scores = {}
-    for row in rows.itertuples():
-        week_scores = scores.setdefault(int(row.matchupPeriodId), {})
-        if pd.notna(row.away_team):
-            week_scores[int(row.away_team)] = float(row.away_points)
-        week_scores[int(row.home_team)] = float(row.home_points)
-    mine = rows[(rows["away_team"] == mine_id) | (rows["home_team"] == mine_id)]
-    decided = {int(w) for w in mine[mine["winner"] != "UNDECIDED"]["matchupPeriodId"]}
     seeds = {int(r.id): int(r.playoffSeed) for r in teams.itertuples() if r.playoffSeed > 0}
     return (
-        espn_pairings(rows), scores, seeds, decided,
+        espn_pairings(rows), espn_losers(rows), seeds,
         int(league["settings.scheduleSettings.playoffTeamCount"]),
         int(league["settings.scheduleSettings.matchupPeriodCount"]) + 1,
     )
+
+
+def league_rows(
+    league_key: str, season: int, slots: dict[str, int], flex: int, superflex: int,
+    rosters: pd.DataFrame, priced: pd.DataFrame, optimal: pd.DataFrame, pairings: Pairings,
+    losers: dict[int, set[int]], mine_id: int, seed: int | None, playoff_teams: int,
+    playoff_start: int,
+) -> list[dict]:
+    """One league's `matchup_projection` rows, one per week in `MATCHUP_WEEKS`.
+
+    `rosters` is that league's `league_rosters` (every team); `priced` is
+    `apply_specialist_projections`' output for its season and scoring; `optimal` is that league's
+    `optimal_lineup` rows, where my side is read from.
+    """
+    names = {
+        team_id: str(name).strip() for team_id, name in zip(rosters["team_id"], rosters["team_name"])
+    }
+    rows = []
+    for week in MATCHUP_WEEKS:
+        lost = lost_playoff_week(mine_id, losers, playoff_start, week)
+        state = week_state(mine_id, week, pairings, seed, playoff_teams, lost)
+        opponent_id = _opponent(mine_id, pairings.get(week, [])) if state == "matchup" else None
+        theirs = None
+        if opponent_id is not None:
+            week_points = priced[priced["week"] == week][["player_id", "points"]]
+            theirs = team_projection(
+                rosters[rosters["team_id"] == opponent_id], week_points, slots, flex, superflex,
+            )
+        mine = lineup_summary(optimal[optimal["week"] == week])
+        rows.append(matchup_row(
+            league_key, season, week, state,
+            names.get(opponent_id) if opponent_id is not None else None, mine, theirs,
+        ))
+    return rows
+
+
+# Explicit types, so a table with no rows (offseason) or an all-null column still has the shape
+# the export reads.
+_DDL = """
+CREATE OR REPLACE TABLE matchup_projection (
+    league_key VARCHAR, season INTEGER, week INTEGER, state VARCHAR, opponent_name VARCHAR,
+    my_total DOUBLE, opponent_total DOUBLE, my_unprojected VARCHAR[], my_open_slots INTEGER,
+    opponent_unprojected_count INTEGER, opponent_open_slots INTEGER
+)
+"""
 
 
 def build_matchup() -> None:
@@ -252,45 +327,43 @@ def build_matchup() -> None:
         "SELECT league_key, player_id, season, week, position, projected_points "
         "FROM kicker_punter_weekly"
     )
+    optimal = q(
+        "SELECT league_key, season, week, slot, player_id, player_name, projected_points "
+        "FROM optimal_lineup"
+    )
 
     rows = []
     for _, league in league_settings.iterrows():
         league_key, season = league["league_key"], int(league["season"])
-        slots = {pos: int(league[f"{pos.lower()}_slots"]) for pos in _DEDICATED_POSITIONS}
-        flex, superflex = int(league["flex_slots"]), int(league["superflex_slots"])
         league_rosters = rosters[rosters["league_key"] == league_key]
-        mine_id = int(league_rosters[league_rosters["is_mine"]]["team_id"].iloc[0])
-        pairings, scores, seeds, decided, playoff_teams, playoff_start = _league_inputs(
-            league_key, mine_id,
-        )
-        names = {tid: str(name).strip() for tid, name in zip(league_rosters["team_id"], league_rosters["team_name"])}
+        mine = league_rosters[league_rosters["is_mine"]]
+        if mine.empty:
+            # `league_rosters` is deliberately empty outside the regular season; skipping here
+            # keeps the offseason refresh running, as `trade_suggestions` does.
+            console.note(f"matchup_projection: no roster of mine in {league_key}; no rows")
+            continue
+        mine_id = int(mine["team_id"].iloc[0])
+        pairings, losers, seeds, playoff_teams, playoff_start = _league_inputs(league_key)
         priced = apply_specialist_projections(
             projections[
                 (projections["season"] == season) & (projections["scoring"] == _scoring_basis(league))
             ],
             specialists[(specialists["season"] == season) & (specialists["league_key"] == league_key)],
         )
-
-        def side(team_id: int, week_points: pd.DataFrame) -> dict:
-            team = league_rosters[league_rosters["team_id"] == team_id]
-            return team_projection(team, week_points, slots, flex, superflex)
-
-        for week in MATCHUP_WEEKS:
-            lost = lost_playoff_week(mine_id, pairings, scores, decided, playoff_start, week)
-            state = week_state(mine_id, week, pairings, seeds.get(mine_id), playoff_teams, lost)
-            week_points = priced[priced["week"] == week][["player_id", "points"]]
-            opponent_id = _opponent(mine_id, pairings.get(week, [])) if state == "matchup" else None
-            rows.append(matchup_row(
-                league_key, season, week, state,
-                names.get(opponent_id) if opponent_id is not None else None,
-                side(mine_id, week_points),
-                side(opponent_id, week_points) if opponent_id is not None else None,
-            ))
+        rows += league_rows(
+            league_key, season,
+            {pos: int(league[f"{pos.lower()}_slots"]) for pos in _DEDICATED_POSITIONS},
+            int(league["flex_slots"]), int(league["superflex_slots"]),
+            league_rosters, priced,
+            optimal[(optimal["league_key"] == league_key) & (optimal["season"] == season)],
+            pairings, losers, mine_id, seeds.get(mine_id), playoff_teams, playoff_start,
+        )
 
     # object dtype: this DuckDB cannot read pandas 3's `str` dtype in a replacement scan.
     frame = pd.DataFrame(rows, columns=_COLUMNS).astype(object)
     con = duckdb.connect(str(WAREHOUSE_PATH))
-    con.execute("CREATE OR REPLACE TABLE matchup_projection AS SELECT * FROM frame")
+    con.execute(_DDL)
+    con.execute("INSERT INTO matchup_projection SELECT * FROM frame")
     con.close()
 
     for row in rows:
