@@ -48,7 +48,7 @@ export function ScheduleStrength() {
   const { leagueKey } = useLeague()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
-  const [chosen, setChosen] = useState<Horizon>('ros')
+  const [chosen, setChosen] = useState<Horizon | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -78,9 +78,9 @@ export function ScheduleStrength() {
   }, [leagueKey, retryToken])
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
-  // Once the playoffs start no rest-of-season weeks are left; open on the stretch that has games.
-  const horizon: Horizon =
-    chosen === 'ros' && rows.length > 0 && !rows.some((r) => r.horizon === 'ros') ? 'playoffs' : chosen
+  // Until a button is pressed, open on the stretch that has games: once the playoffs start no
+  // rest-of-season weeks are left. A press always takes effect, even into the empty stretch.
+  const horizon: Horizon = chosen ?? (rows.some((r) => r.horizon === 'ros') || rows.length === 0 ? 'ros' : 'playoffs')
   const grid = useMemo(() => buildGrid(rows, horizon), [rows, horizon])
   const span = useMemo(() => horizonSpan(rows, horizon), [rows, horizon])
   const teamCounts = useMemo(() => {

@@ -34,7 +34,8 @@ with no figure yet (no game observed) is left out of the mean rather than counte
 
 The league's own playoff start splits the remaining weeks: **ros** runs from the as-of week to the
 week before it, **playoffs** from it through the last fantasy week (17 on both platforms; NFL week
-18 is never a fantasy week). The two windows never share a game.
+18 is never a fantasy week). The two horizons never share a game. From the playoff start on no
+rest-of-season weeks remain, so that horizon has no rows.
 
 ## K and D/ST
 
@@ -136,8 +137,8 @@ def schedule_strength(
     """The schedule-strength rows for one (league, season, as-of week).
 
     `allowed` is `season_to_date_allowed`'s output and `games` is `team_games`'s; every team that
-    appears in `games` gets a row for every position in `allowed` and both windows, so the grid
-    has no holes even for a team with no game in a window.
+    appears in `games` gets a row for every position in `allowed` and every horizon that has
+    weeks left, so the grid has no holes even for a team with no game in a horizon.
     """
     horizons = {
         "ros": (as_of_week, playoff_start - 1),
