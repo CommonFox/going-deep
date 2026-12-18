@@ -24,6 +24,7 @@ import {
   STREAMER_CHIPS,
   buildStreamers,
   filterStreamers,
+  latestStreamerWeek,
   playoffWeeks,
   streamersCsv,
   type StreamerPlayer,
@@ -70,20 +71,22 @@ export function Streamers() {
         const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
         if (!current) throw new Error(`no current week published for league "${leagueKey}"`)
 
-        const fetchIfAvailable = <T,>(table: string): Promise<T[]> =>
-          isAvailable(manifest, table, current)
-            ? fetchExportFile<T[]>(tableFilePath(table, current))
+        const fetchIfAvailable = <T,>(table: string, key = current): Promise<T[]> =>
+          isAvailable(manifest, table, key)
+            ? fetchExportFile<T[]>(tableFilePath(table, key))
             : Promise.resolve([])
 
+        const asOfWeek = latestStreamerWeek(manifest, leagueKey, current.season)
+        const streamerKey = { ...current, week: asOfWeek ?? current.week }
         const [rows, lineup, bench] = await Promise.all([
-          fetchIfAvailable<StreamerProjectionRow>('streamer_projections'),
+          fetchIfAvailable<StreamerProjectionRow>('streamer_projections', streamerKey),
           fetchIfAvailable<OptimalLineupRow>('optimal_lineup'),
           fetchIfAvailable<BenchRow>('optimal_lineup_bench'),
         ])
         const mine = new Set<string>()
         for (const entry of [...lineup, ...bench]) if (entry.player_id) mine.add(entry.player_id)
 
-        if (!cancelled) setState({ status: 'ready', rows, mine, season: current.season, week: current.week })
+        if (!cancelled) setState({ status: 'ready', rows, mine, season: current.season, week: streamerKey.week })
       } catch (error) {
         if (!cancelled) {
           setState({ status: 'error', message: error instanceof Error ? error.message : String(error) })
