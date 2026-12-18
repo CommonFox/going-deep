@@ -5,6 +5,7 @@ import { Waiver } from './Waiver'
 import { ViewingGuide } from './ViewingGuide'
 import { WeeklyRankings } from './WeeklyRankings'
 import { ScheduleStrength } from './ScheduleStrength'
+import { StatProjections } from './StatProjections'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -60,6 +61,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'rest-of-season',
     weekly: true,
     component: ScheduleStrength,
+  },
+  {
+    path: '/stat-projections',
+    title: 'Stat projections',
+    description: "Each player's projected passing, rushing and receiving line, with team implied total.",
+    section: 'this-week',
+    weekly: true,
+    component: StatProjections,
   },
   {
     path: '/kitchen-sink',
