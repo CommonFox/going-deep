@@ -26,8 +26,12 @@ Full test list (see the PR body for the same list with rationale):
     with every other table's columns intact, rather than being dropped by the join
 11. The table's total row count matches `weekly_projections`' own row count exactly — the
     correctness check that would catch a fan-out on the team or position join
-13. A kicker's rank follows the in-house kicker model in a week it covers, so the rank beside the
-    lineup page's number is the order that number gives; with no model rows it follows Sleeper
+13. `weekly_position_rank` is the vendor order; `lineup_position_rank` follows the in-house kicker
+    model in a week it covers (null for a kicker the model skipped), else the vendor order
+14. `injury_status` joins on (league_key, player_id, season, week)
+15. A projection only ESPN has still earns a position rank, on ESPN's number
+16. A position the league starts no slot for is left out of that league's rows
+17. `game_is_bye` is true only in the team's validated bye week (`draft_board.bye_week`)
 12. A DST row (out of scope for `defense_vs_position`/`player_role_trend`/`weekly_outcome_rates`,
     all three scoped to skill positions) still gets its own `game_environment` context from its
     own team's game
@@ -48,7 +52,9 @@ _WP_DEFAULTS = dict(
     fantasypros_rank_ecr=None, fantasypros_pos_rank=None, num_sources=1,
     points_gap=None, points_gap_pct=None, team=None,
 )
-_DB_DEFAULTS = dict(league_key="sleeper", player_id="P1", team="BAL", scoring="half_ppr")
+_DB_DEFAULTS = dict(
+    league_key="sleeper", player_id="P1", team="BAL", scoring="half_ppr", bye_week=None,
+)
 _LS_DEFAULTS = dict(
     league_key="sleeper", team_count=12, k_slots=1, p_slots=1, dst_slots=1,
 )
@@ -378,13 +384,16 @@ def test_a_dst_row_still_gets_game_environment_context():
     assert pd.isna(row["outcome_median"])
 
 
-# 13. Sleeper prefers Boswell here; the model the lineup ranks on prefers Stevens.
-@pytest.mark.parametrize("model, expected", [
+# 13. Two rank bases, one per page (the captain chose "Use vendor projections in Weekly Rankings;
+#     keep Lineup's model"): `weekly_position_rank` is always the vendor order (Sleeper, else
+#     ESPN), `lineup_position_rank` follows the in-house kicker model in a week it covers. Here
+#     Sleeper prefers Boswell and the model prefers Stevens.
+@pytest.mark.parametrize("model, lineup_expected", [
     ([{"player_id": "boswell", "projected_points": 7.6},
       {"player_id": "stevens", "projected_points": 8.4}], {"stevens": 1, "boswell": 2}),
     ([], {"boswell": 1, "stevens": 2}),
 ])
-def test_kicker_rank_follows_the_number_the_lineup_ranks_on(model, expected):
+def test_weekly_rank_is_vendor_and_lineup_rank_follows_the_kicker_model(model, lineup_expected):
     con = _con(
         weekly_projections=_rows(
             _WP_DEFAULTS,
@@ -395,8 +404,31 @@ def test_kicker_rank_follows_the_number_the_lineup_ranks_on(model, expected):
         league_settings=_rows(_LS_DEFAULTS, {}),
         kicker_punter_weekly=_rows(_KP_DEFAULTS, *model),
     )
+    rows = _out(con)
 
-    assert {row["player_id"]: row["weekly_position_rank"] for row in _out(con)} == expected
+    assert {r["player_id"]: r["weekly_position_rank"] for r in rows} == {"boswell": 1, "stevens": 2}
+    assert {r["player_id"]: r["lineup_position_rank"] for r in rows} == lineup_expected
+
+
+# 13b. A kicker the model skipped in a week it covers has no Lineup rank (that page leaves him out)
+#      but keeps his vendor rank on Weekly Rankings.
+def test_a_kicker_the_model_skipped_has_a_weekly_rank_but_no_lineup_rank():
+    con = _con(
+        weekly_projections=_rows(
+            _WP_DEFAULTS,
+            {"player_id": "boswell", "position": "K", "sleeper_points": 9.0},
+            {"player_id": "stevens", "position": "K", "sleeper_points": 8.0},
+        ),
+        draft_board=_rows(_DB_DEFAULTS, {"player_id": "boswell"}, {"player_id": "stevens"}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        kicker_punter_weekly=_rows(_KP_DEFAULTS, {"player_id": "stevens", "projected_points": 8.4}),
+    )
+    rows = {r["player_id"]: r for r in _out(con)}
+
+    assert rows["boswell"]["weekly_position_rank"] == 1
+    assert pd.isna(rows["boswell"]["lineup_position_rank"])
+    assert rows["stevens"]["lineup_position_rank"] == 1
+    assert rows["stevens"]["lineup_position_tier"] == 1
 
 
 _NEW_TEAM_GAME = dict(
@@ -505,16 +537,23 @@ def test_a_position_the_league_does_not_start_is_hidden():
     assert [(r["league_key"], r["position"]) for r in _out(con)] == [("espn", "P")]
 
 
-# 17. `game_is_bye`: true only when the team has no game while other teams do that week; a team
-#     with a game, or a week with no schedule at all, is not a bye.
-def test_game_is_bye_only_when_the_schedule_has_the_week_without_the_team():
+# 17. `game_is_bye` is the warehouse's validated bye week (`draft_board.bye_week`, read from a
+#     complete schedule), never a missing schedule row: a player whose team is unknown or absent
+#     from game_environment is not a bye, and a week with no schedule is only a bye when it is his
+#     team's bye week.
+def test_game_is_bye_is_the_teams_validated_bye_week_only():
     con = _con(
         weekly_projections=_rows(
             _WP_DEFAULTS,
             {"player_id": "P1", "week": 3}, {"player_id": "P1", "week": 4},
-            {"player_id": "P1", "week": 5},
+            {"player_id": "P2", "week": 4}, {"player_id": "P3", "week": 4},
         ),
-        draft_board=_rows(_DB_DEFAULTS, {}),
+        draft_board=_rows(
+            _DB_DEFAULTS,
+            {"bye_week": 4},
+            {"player_id": "P2", "team": "XXX", "bye_week": 9},
+            {"player_id": "P3", "team": None, "bye_week": None},
+        ),
         league_settings=_rows(_LS_DEFAULTS, {}),
         game_environment=_rows(
             _GE_DEFAULTS,
@@ -523,6 +562,6 @@ def test_game_is_bye_only_when_the_schedule_has_the_week_without_the_team():
         ),
     )
 
-    got = {r["week"]: r["game_is_bye"] for r in _out(con)}
+    got = {(r["player_id"], r["week"]): r["game_is_bye"] for r in _out(con)}
 
-    assert got == {3: False, 4: True, 5: False}
+    assert got == {("P1", 3): False, ("P1", 4): True, ("P2", 4): False, ("P3", 4): False}

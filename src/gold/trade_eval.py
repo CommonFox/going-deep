@@ -13,8 +13,10 @@ than a regular-season one by an amount that is the manager's call, so no weight 
 
 A player with no projection in a week cannot start that week — a bye, or no source prices him —
 the way `optimal_lineup` pulls an unprojected player out of that week's pool instead of scoring him
-0. When the cause is neither a bye nor an Out/IR-type status (those stay a known zero), the player
-is also named in the side's `unprojected`, so a total that is short a player says so.
+0. When the cause is neither a bye nor a confirmed Out/IR week (that week arrives as a projection of
+0, a known zero), the player is also named in the side's `unprojected`, but only for a week where
+his roster's lineup has an open slot he could fill: a bench player behind a full lineup leaves the
+total whole.
 
 ## Roster limits and drops
 
@@ -27,6 +29,7 @@ so a drop's lost value and a free agent's added value are inside it.
 """
 
 from src.gold.lineup_fill import fill_lineup
+from src.gold.points_over_replacement import _FLEX_POSITIONS
 
 _LAST_REGULAR_WEEK = 14
 _LAST_PLAYOFF_WEEK = 17
@@ -61,32 +64,59 @@ def _after_roster(side: dict, received: list[str], players: dict) -> tuple[list[
     return roster, dropped
 
 
-def _weekly_points(
+def _eligible(slot: str) -> set[str]:
+    """The positions a slot label (`"RB1"`, `"FLEX2"`, `"SUPERFLEX1"`) can seat."""
+    label = slot.rstrip("0123456789")
+    if label == "FLEX":
+        return set(_FLEX_POSITIONS)
+    if label == "SUPERFLEX":
+        return set(_FLEX_POSITIONS) | {"QB"}
+    return {label}
+
+
+def _fill_weeks(
     roster: list[str], players: dict, projections: dict, weeks: list[int],
     slots: dict[str, int], flex: int, superflex: int,
-) -> dict[int, float]:
+) -> tuple[dict[int, float], dict[int, set[str]]]:
+    """Per week, the starting lineup's points and the positions the lineup's open slots could
+    still seat (an open slot is one nobody projected can fill)."""
     points: dict[int, float] = {}
+    open_positions: dict[int, set[str]] = {}
     for week in weeks:
         pool = [
             (pid, players[pid]["position"], projections[pid][str(week)])
             for pid in roster
             if str(week) in projections.get(pid, {})
         ]
-        points[week] = fill_lineup(pool, slots, flex, superflex)[1]
-    return points
+        assignment, points[week] = fill_lineup(pool, slots, flex, superflex)
+        open_positions[week] = {
+            position for slot, pid in assignment.items() if pid is None for position in _eligible(slot)
+        }
+    return points, open_positions
 
 
-def _unprojected(rosters: list[list[str]], players: dict, weeks: list[int]) -> list[dict]:
-    """Players on any of `rosters` who have no projection for a scored week and no reason for it:
-    their `unprojected_weeks` (set by the export, leaving out byes and Out/IR players) met with
-    `weeks`. Their week is scored without them, not as a 0, so the page can say the total is short."""
-    found: dict[str, list[int]] = {}
-    for roster in rosters:
+def _weekly_points(
+    roster: list[str], players: dict, projections: dict, weeks: list[int],
+    slots: dict[str, int], flex: int, superflex: int,
+) -> dict[int, float]:
+    return _fill_weeks(roster, players, projections, weeks, slots, flex, superflex)[0]
+
+
+def _unprojected(
+    rosters: list[tuple[list[str], dict[int, set[str]]]], players: dict, weeks: list[int],
+) -> list[dict]:
+    """Players who have no projection for a scored week and no reason for it (their
+    `unprojected_weeks`, set by the export, leave out byes and a confirmed Out/IR week), in a week
+    where their roster's lineup has an open slot they could fill. A bench player behind a filled
+    slot is not missing from the total. His week is scored without him, not as a 0, so the page can
+    say the total is short."""
+    found: dict[str, set[int]] = {}
+    for roster, open_positions in rosters:
         for pid in roster:
-            missing = [w for w in players[pid].get("unprojected_weeks", []) if w in weeks]
-            if missing:
-                found[pid] = sorted(missing)
-    return [{"player_id": pid, "weeks": found[pid]} for pid in sorted(found)]
+            for week in players[pid].get("unprojected_weeks", []):
+                if week in weeks and players[pid]["position"] in open_positions[week]:
+                    found.setdefault(pid, set()).add(week)
+    return [{"player_id": pid, "weeks": sorted(found[pid])} for pid in sorted(found)]
 
 
 def _total_value(roster: list[str], players: dict) -> float:
@@ -125,10 +155,10 @@ def evaluate_trade(
         received = list(package[other]["gives"])
         spec = {**teams[side], **package[side]}
         roster_after, dropped = _after_roster(spec, received, players)
-        before = _weekly_points(
+        before, before_open = _fill_weeks(
             teams[side]["roster"], players, projections, weeks, slots, flex, superflex,
         )
-        after = _weekly_points(roster_after, players, projections, weeks, slots, flex, superflex)
+        after, after_open = _fill_weeks(roster_after, players, projections, weeks, slots, flex, superflex)
         change = {week: after[week] - before[week] for week in weeks}
         result[side] = {
             "before": before,
@@ -137,6 +167,8 @@ def evaluate_trade(
             "playoff_change": _sum_weeks(change, _LAST_REGULAR_WEEK + 1, _LAST_PLAYOFF_WEEK),
             "trade_value_change": _total_value(roster_after, players) - _total_value(teams[side]["roster"], players),
             "dropped": dropped,
-            "unprojected": _unprojected([teams[side]["roster"], roster_after], players, weeks),
+            "unprojected": _unprojected(
+                [(teams[side]["roster"], before_open), (roster_after, after_open)], players, weeks,
+            ),
         }
     return result

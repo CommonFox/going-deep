@@ -1115,7 +1115,7 @@
    "expect_error": true
   },
   {
-   "name": "an unprojected player (no bye, not Out or IR) is flagged for the weeks he is missing, and totals still treat the slot as empty",
+   "name": "an unprojected player on the bench behind a filled slot is not flagged",
    "slots": {
     "WR": 1
    },
@@ -1198,14 +1198,7 @@
      "playoff_change": 4,
      "trade_value_change": 10,
      "dropped": [],
-     "unprojected": [
-      {
-       "player_id": "a2",
-       "weeks": [
-        16
-       ]
-      }
-     ]
+     "unprojected": []
     },
     "b": {
      "before": {
@@ -1225,7 +1218,107 @@
    }
   },
   {
-   "name": "an Out or IR player carries no unprojected weeks, so nothing is flagged and his zero stands",
+   "name": "an unprojected player who would fill an open starting slot is flagged for the weeks scored",
+   "slots": {
+    "WR": 1
+   },
+   "flex": 0,
+   "superflex": 0,
+   "weeks": [
+    15,
+    16
+   ],
+   "players": {
+    "a2": {
+     "position": "WR",
+     "trade_value": 5,
+     "unprojected_weeks": [
+      14,
+      16
+     ]
+    },
+    "b1": {
+     "position": "WR",
+     "trade_value": 40
+    }
+   },
+   "projections": {
+    "a2": {
+     "15": 8
+    },
+    "b1": {
+     "15": 12,
+     "16": 12
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "a2"
+     ],
+     "limit": 1
+    },
+    "b": {
+     "roster": [
+      "b1"
+     ],
+     "limit": 1
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [],
+     "drop": null,
+     "free_agent": null
+    },
+    "b": {
+     "gives": [],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "15": 8,
+      "16": 0
+     },
+     "after": {
+      "15": 8,
+      "16": 0
+     },
+     "regular_change": 0,
+     "playoff_change": 0,
+     "trade_value_change": 0,
+     "dropped": [],
+     "unprojected": [
+      {
+       "player_id": "a2",
+       "weeks": [
+        16
+       ]
+      }
+     ]
+    },
+    "b": {
+     "before": {
+      "15": 12,
+      "16": 12
+     },
+     "after": {
+      "15": 12,
+      "16": 12
+     },
+     "regular_change": 0,
+     "playoff_change": 0,
+     "trade_value_change": 0,
+     "dropped": [],
+     "unprojected": []
+    }
+   }
+  },
+  {
+   "name": "a confirmed Out week scores zero and is not flagged; his later unknown week is flagged where a slot is open",
    "slots": {
     "WR": 1
    },
@@ -1243,7 +1336,9 @@
     "a2": {
      "position": "WR",
      "trade_value": 5,
-     "unprojected_weeks": []
+     "unprojected_weeks": [
+      16
+     ]
     },
     "b1": {
      "position": "WR",
@@ -1254,6 +1349,9 @@
     "a1": {
      "15": 10,
      "16": 10
+    },
+    "a2": {
+     "15": 0
     },
     "b1": {
      "15": 12,
@@ -1272,7 +1370,7 @@
      "roster": [
       "b1"
      ],
-     "limit": 1
+     "limit": 2
     }
    },
    "package": {
@@ -1284,9 +1382,7 @@
      "free_agent": null
     },
     "b": {
-     "gives": [
-      "b1"
-     ],
+     "gives": [],
      "drop": null,
      "free_agent": null
     }
@@ -1298,14 +1394,21 @@
       "16": 10
      },
      "after": {
-      "15": 12,
-      "16": 12
+      "15": 0,
+      "16": 0
      },
      "regular_change": 0,
-     "playoff_change": 4,
-     "trade_value_change": 10,
+     "playoff_change": -20,
+     "trade_value_change": -30,
      "dropped": [],
-     "unprojected": []
+     "unprojected": [
+      {
+       "player_id": "a2",
+       "weeks": [
+        16
+       ]
+      }
+     ]
     },
     "b": {
      "before": {
@@ -1313,12 +1416,118 @@
       "16": 12
      },
      "after": {
-      "15": 10,
-      "16": 10
+      "15": 12,
+      "16": 12
      },
      "regular_change": 0,
-     "playoff_change": -4,
-     "trade_value_change": -10,
+     "playoff_change": 0,
+     "trade_value_change": 30,
+     "dropped": [],
+     "unprojected": []
+    }
+   }
+  },
+  {
+   "name": "an unprojected FLEX-eligible player is flagged only when a FLEX or his own slot is open",
+   "slots": {
+    "QB": 1,
+    "WR": 1
+   },
+   "flex": 1,
+   "superflex": 0,
+   "weeks": [
+    16
+   ],
+   "players": {
+    "q1": {
+     "position": "QB",
+     "trade_value": 20,
+     "unprojected_weeks": [
+      16
+     ]
+    },
+    "r1": {
+     "position": "RB",
+     "trade_value": 20,
+     "unprojected_weeks": [
+      16
+     ]
+    },
+    "w1": {
+     "position": "WR",
+     "trade_value": 10
+    },
+    "w2": {
+     "position": "WR",
+     "trade_value": 8
+    }
+   },
+   "projections": {
+    "w1": {
+     "16": 9
+    },
+    "w2": {
+     "16": 8
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "q1",
+      "r1",
+      "w1",
+      "w2"
+     ],
+     "limit": 4
+    },
+    "b": {
+     "roster": [],
+     "limit": 3
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [],
+     "drop": null,
+     "free_agent": null
+    },
+    "b": {
+     "gives": [],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "16": 17
+     },
+     "after": {
+      "16": 17
+     },
+     "regular_change": 0,
+     "playoff_change": 0,
+     "trade_value_change": 0,
+     "dropped": [],
+     "unprojected": [
+      {
+       "player_id": "q1",
+       "weeks": [
+        16
+       ]
+      }
+     ]
+    },
+    "b": {
+     "before": {
+      "16": 0
+     },
+     "after": {
+      "16": 0
+     },
+     "regular_change": 0,
+     "playoff_change": 0,
+     "trade_value_change": 0,
      "dropped": [],
      "unprojected": []
     }

@@ -375,3 +375,22 @@ def test_rows_carry_the_injury_label_for_their_league_and_week():
 
     assert out["injury_status"].fillna("none").tolist() == ["IR", "none", "none", "none"]
     assert out["injury_status_source"].fillna("none").tolist() == ["sleeper", "none", "none", "none"]
+
+
+# A missing-projection bench row keeps a blank `player_id` but its injury label still joins through
+# the resolved id, so an IR player with no projection shows why.
+def test_a_missing_projection_bench_row_still_carries_the_injury_label():
+    from src.gold.optimal_lineup import attach_injury_status
+
+    bench = bench_rows(
+        [], {}, missing({"player_id": "rb9", "player_name": "Hurt Back", "position": "RB"}), {},
+    ).assign(league_key="sleeper", season=2026, week=15)
+    status = pd.DataFrame({
+        "league_key": ["sleeper"], "season": [2026], "week": [15], "player_id": ["rb9"],
+        "injury_status": ["IR"], "injury_status_source": ["sleeper"],
+    })
+
+    row = attach_injury_status(bench, status, "status_player_id").iloc[0]
+
+    assert row["player_id"] is None
+    assert (row["injury_status"], row["injury_status_source"]) == ("IR", "sleeper")

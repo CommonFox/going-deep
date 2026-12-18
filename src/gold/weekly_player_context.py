@@ -69,8 +69,9 @@ CONTEXT.md's whole weekly-context section insists on.
 Where this player's own weekly projection sits among his position, in this league, this week —
 ranked on `sleeper_points`, the primary points number `weekly_projections` itself carries (its own
 docstring: FantasyPros contributes a rank, not a points total, so it isn't a second candidate to
-rank on). The one exception is a kicker in a week `kicker_punter_weekly` covers: the lineup page
-ranks him on that model's number, so his rank here does too. `RANK()` orders those points `DESC NULLS LAST` within (league_key, season, week,
+rank on). `lineup_position_rank`/`lineup_position_tier` are the same ranking for the Lineup page,
+except a kicker in a week `kicker_punter_weekly` covers ranks on that model's number (null if the
+model skipped him, as Lineup leaves him out); Weekly Rankings never uses them. `RANK()` orders those points `DESC NULLS LAST` within (league_key, season, week,
 position), so a tie shares the lower rank number the same way `defense_vs_position.rank` does
 (`method="min"`), and putting nulls last keeps a missing projection from displacing the real ranks
 upward — the real values still land at 1..N exactly as if the null rows weren't there. The rank
@@ -83,20 +84,22 @@ finish, so a 12-team league's QB13 lands in tier 2 the same way a season-long QB
 
 ## One rank basis
 
-`rank_points` is `sleeper_points`, else `espn_points` (the Lineup page's order, and the overall rank
-the Weekly rankings page computes in the browser), so a player with an overall rank always has a
-position rank too. A kicker in a week the in-house model covers ranks on the model's number.
+`rank_points` is `sleeper_points`, else `espn_points` (the overall rank the Weekly rankings page
+computes in the browser), so a player with an overall rank always has a position rank too, on the
+same number, kickers included. Only the Lineup page's `lineup_position_rank` differs, for kickers.
 
 ## Injury status and positions a league does not start
 
 `injury_status`/`injury_status_source` come from `player_injury_status`, on (league_key, player_id,
 season, week); no row means no report. Rows for a position the league starts no slots at (punters
 in the Sleeper league) are left out, so those leagues' pages never list them. `game_is_bye` is true
-only when the schedule has the week and the player's team has no game in it.
+only in the week `draft_board.bye_week` names for the player's team (validated against the full
+schedule there); an unknown team or a schedule miss is not a bye.
 
 ## Row count is the correctness check
 
-Acceptance for this table is that its row count matches `weekly_projections`' own exactly: every
+Acceptance for this table is that its row count matches `weekly_projections`' own, less the rows
+of a position its league starts no slot for (see above): every
 `weekly_projections` row's `scoring` matches exactly one of the two current leagues, so the fan-out
 into `league_key` is one-to-one, and everything after that is a LEFT JOIN, which can drop nothing
 and duplicate a row only if one of the five tables above stopped being unique on the key this joins
@@ -124,7 +127,7 @@ WITH league_scoring_basis AS (
     SELECT DISTINCT league_key, scoring FROM draft_board
 ),
 identity AS (
-    SELECT league_key, player_id, team FROM draft_board
+    SELECT league_key, player_id, team, bye_week FROM draft_board
 ),
 base AS (
     SELECT lsb.league_key, wp.*
@@ -132,14 +135,14 @@ base AS (
     JOIN league_scoring_basis lsb ON lsb.scoring = wp.scoring
 ),
 with_team AS (
-    SELECT base.* EXCLUDE (team), COALESCE(base.team, identity.team) AS team
+    SELECT base.* EXCLUDE (team), COALESCE(base.team, identity.team) AS team, identity.bye_week
     FROM base
     LEFT JOIN identity
         ON identity.league_key = base.league_key AND identity.player_id = base.player_id
 ),
 with_game AS (
     SELECT
-        wt.*,
+        wt.* EXCLUDE (bye_week),
         ge.opponent AS game_opponent,
         ge.kickoff AS game_kickoff,
         ge.implied_team_total AS game_implied_team_total,
@@ -147,12 +150,10 @@ with_game AS (
         ge.roof AS game_roof,
         ge.temp AS game_temp,
         ge.wind AS game_wind,
-        -- A bye is the schedule's word, not an empty opponent: the team has no game in a week
-        -- other teams do play. A week with no schedule at all (not published yet) is not a bye.
-        (ge.team IS NULL AND wt.team IS NOT NULL AND EXISTS (
-            SELECT 1 FROM game_environment any_game
-            WHERE any_game.season = wt.season AND any_game.week = wt.week
-        )) AS game_is_bye
+        -- A bye is the warehouse's validated bye week (draft_board.bye_week, read from a schedule
+        -- that gives every team exactly one), never a missing game_environment row: a team the
+        -- schedule does not match, or an unknown team, stays not-a-bye.
+        COALESCE(wt.week = wt.bye_week, FALSE) AS game_is_bye
     FROM with_team wt
     LEFT JOIN game_environment ge
         ON ge.season = wt.season AND ge.week = wt.week AND ge.team = wt.team
@@ -217,9 +218,12 @@ model_weeks AS (
 with_rank_points AS (
     SELECT
         wo.*,
-        CASE WHEN wo.position = 'K' AND mw.week IS NOT NULL AND kp.projected_points IS NOT NULL
-             THEN kp.projected_points
-             ELSE COALESCE(wo.sleeper_points, wo.espn_points) END AS rank_points
+        COALESCE(wo.sleeper_points, wo.espn_points) AS rank_points,
+        -- The Lineup page ranks a kicker on the in-house model in a week it covers and leaves out
+        -- one the model skipped; every other player, and every other week, ranks as Weekly
+        -- Rankings does.
+        CASE WHEN wo.position = 'K' AND mw.week IS NOT NULL THEN kp.projected_points
+             ELSE COALESCE(wo.sleeper_points, wo.espn_points) END AS lineup_points
     FROM with_outcome wo
     LEFT JOIN model_weeks mw
         ON mw.league_key = wo.league_key AND mw.season = wo.season AND mw.week = wo.week
@@ -236,20 +240,29 @@ with_injury AS (
 ),
 ranked AS (
     SELECT
-        * EXCLUDE (rank_points),
+        * EXCLUDE (rank_points, lineup_points),
         CASE WHEN rank_points IS NOT NULL THEN
             RANK() OVER (
                 PARTITION BY league_key, season, week, position
                 ORDER BY rank_points DESC NULLS LAST
             )
-        END AS weekly_position_rank
+        END AS weekly_position_rank,
+        CASE WHEN lineup_points IS NOT NULL THEN
+            RANK() OVER (
+                PARTITION BY league_key, season, week, position
+                ORDER BY lineup_points DESC NULLS LAST
+            )
+        END AS lineup_position_rank
     FROM with_injury
 )
 SELECT
     ranked.*,
     CASE WHEN ranked.weekly_position_rank IS NOT NULL THEN
         CAST(CEIL(ranked.weekly_position_rank * 1.0 / ls.team_count) AS BIGINT)
-    END AS weekly_position_tier
+    END AS weekly_position_tier,
+    CASE WHEN ranked.lineup_position_rank IS NOT NULL THEN
+        CAST(CEIL(ranked.lineup_position_rank * 1.0 / ls.team_count) AS BIGINT)
+    END AS lineup_position_tier
 FROM ranked
 JOIN league_settings ls ON ls.league_key = ranked.league_key
 -- A position the league does not start has no place on its pages (no punters in the Sleeper

@@ -107,7 +107,8 @@ run src.gold.player_archetypes
 # already scored. waiver_rankings joins free_agents onto weekly_projections/ros_points through
 # draft_board's identity crosswalk; drop_candidates (#171) is the other half of that same board,
 # joining my_roster through the identical crosswalk onto ros_points, draft_board's replacement
-# level, player_role_trend (second tier) and injuries (silver) instead. optimal_lineup needs
+# level and player_role_trend (second tier) instead; its injury status comes from player_injury_status,
+# built right after draft_board. optimal_lineup needs
 # my_roster, weekly_projections and that same crosswalk, so it runs after both exist. waiver_pairs
 # (#172) is the third leg on the same stool: it pairs every drop_candidates row with every
 # waiver_rankings row in its league and reruns lineup_fill's fill_lineup on the swap, so it needs

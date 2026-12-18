@@ -4,7 +4,7 @@
 
 import type { Column } from '../components/DataTable/DataTable'
 import type { OptimalLineupRow, WeeklyPlayerContextRow } from './fixtures'
-import { weeklyRankTier } from './playerDetail'
+import { lineupRankTier } from './playerDetail'
 import { StatusBadge } from '../components/StatusBadge/StatusBadge'
 import { NOT_PROJECTED, projectionText } from './injuryStatus'
 
@@ -50,7 +50,7 @@ export const starterColumns: Column<StarterDisplayRow>[] = [
           ? NOT_PROJECTED
           : '—',
   },
-  { key: 'rankTier', header: 'Rank / tier', render: (r) => weeklyRankTier(r.context) },
+  { key: 'rankTier', header: 'Rank / tier', render: (r) => lineupRankTier(r.context) },
   {
     key: 'closeCall',
     header: 'Close call',
@@ -84,5 +84,5 @@ export const benchColumns: Column<BenchDisplayRow>[] = [
     header: 'Projected points',
     render: (r) => projectionText(r.projected_points),
   },
-  { key: 'rankTier', header: 'Rank / tier', render: (r) => weeklyRankTier(r.context) },
+  { key: 'rankTier', header: 'Rank / tier', render: (r) => lineupRankTier(r.context) },
 ]

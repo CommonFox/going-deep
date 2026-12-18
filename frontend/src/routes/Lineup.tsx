@@ -43,6 +43,7 @@
  * auto-open did; otherwise the first real row is selected so the rail never starts empty. Starters
  * and bench are two independent tables and so carry two independent selections. */
 
+import { MissingPlayers } from '../components/MissingPlayers/MissingPlayers'
 import { useEffect, useState } from 'react'
 import { useLeague } from '../state/LeagueContext'
 import { DataTable } from '../components/DataTable/DataTable'
@@ -279,7 +280,7 @@ export function Lineup() {
       {missing.length > 0 && (
         <p className={styles.caption}>
           Not projected this week, so left out of consideration entirely:{' '}
-          {missing.map((row) => `${row.player_name} (${row.position})`).join(', ')}
+          <MissingPlayers rows={missing} />
         </p>
       )}
 

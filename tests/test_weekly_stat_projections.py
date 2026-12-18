@@ -17,7 +17,8 @@ def _con(draft_board, stats, environment, weekly_teams=None) -> duckdb.DuckDBPyC
     con.create_function("normalize_team", normalize_team, ["VARCHAR"], "VARCHAR")
     con.execute("""
         CREATE TABLE draft_board (league_key VARCHAR, player_id VARCHAR, player_name VARCHAR,
-                                  position VARCHAR, team VARCHAR, sleeper_id VARCHAR)
+                                  position VARCHAR, team VARCHAR, sleeper_id VARCHAR,
+                                  bye_week BIGINT)
     """)
     con.execute("""
         CREATE TABLE weekly_projections (player_id VARCHAR, player_name VARCHAR, position VARCHAR,
@@ -37,7 +38,7 @@ def _con(draft_board, stats, environment, weekly_teams=None) -> duckdb.DuckDBPyC
                                        implied_team_total DOUBLE)
     """)
     for row in draft_board:
-        con.execute("INSERT INTO draft_board VALUES (?, ?, ?, ?, ?, ?)", row)
+        con.execute("INSERT INTO draft_board VALUES (?, ?, ?, ?, ?, ?, ?)", (*row, None)[:7])
     # One weekly_projections row per player-week and scoring basis, as the real table has. Its
     # team is the week's own; a test overrides it by passing `weekly_teams` {(sleeper_id, week): team}.
     for scoring in ("ppr", "half_ppr"):
@@ -60,7 +61,7 @@ def _con(draft_board, stats, environment, weekly_teams=None) -> duckdb.DuckDBPyC
     return con
 
 
-DARNOLD = ("sea", "00-0034855", "Sam Darnold", "QB", "SEA", "4943")
+DARNOLD = ("sea", "00-0034855", "Sam Darnold", "QB", "SEA", "4943", 3)
 DARNOLD_LINE = ("4943", "2026", 1, "SEA", "NE", 32.56, 243.94, 1.71, 0.9, 2.92, 9.79, 0.1,
                 None, None, None, None, 0.19)
 
@@ -184,10 +185,10 @@ def test_a_player_only_weekly_projections_resolved_has_a_row():
     assert (row["team"], row["implied_team_total"]) == ("SEA", 23.25)
 
 
-# Bye is the schedule's word (the captain: "show 'bye' only when the schedule says bye"): `is_bye`
-# is true when the team has no game while other teams do that week; a team that plays, or a week
-# with no schedule yet, is not a bye even when Sleeper left the opponent empty.
-def test_is_bye_only_when_the_schedule_has_the_week_without_the_team():
+# Bye is the validated bye week (`draft_board.bye_week`, read from a complete schedule), never a
+# schedule miss: the team's own bye week is a bye; a week the team has no game in for any other
+# reason (Sleeper's empty opponent, a week with no schedule yet) is not.
+def test_is_bye_only_in_the_teams_validated_bye_week():
     no_opponent = ("4943", "2026", 2, "SEA", None, 1.0, 2.0, 0.1, 0.0, 0.0, 0.0, 0.0,
                    None, None, None, None, 0.0)
     bye_week = ("4943", "2026", 3, "SEA", None, 1.0, 2.0, 0.1, 0.0, 0.0, 0.0, 0.0,
@@ -196,7 +197,16 @@ def test_is_bye_only_when_the_schedule_has_the_week_without_the_team():
                    None, None, None, None, 0.0)
     con = _con(
         [("sleeper", *DARNOLD[1:])], [no_opponent, bye_week, unscheduled],
-        [(2026, 2, "SEA", 23.0), (2026, 3, "NE", 20.0)],
+        [(2026, 2, "NE", 23.0), (2026, 4, "SEA", 20.0)],
     )
 
     assert {row["week"]: row["is_bye"] for row in _rows(con)} == {2: False, 3: True, 4: False}
+
+
+def test_unknown_bye_week_is_not_a_bye():
+    unknown_bye = ("sleeper", "00-0034855", "Sam Darnold", "QB", None, "4943", None)
+    line = ("4943", "2026", 3, "SEA", None, 1.0, 2.0, 0.1, 0.0, 0.0, 0.0, 0.0,
+            None, None, None, None, 0.0)
+    con = _con([unknown_bye], [line], [(2026, 3, "NE", 23.0)])
+
+    assert [row["is_bye"] for row in _rows(con)] == [False]

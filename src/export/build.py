@@ -96,22 +96,14 @@ def _write_json(path: Path, payload) -> None:
 
 
 def _bye_weeks(season: int) -> dict[str, set[int]]:
-    """player_id -> the weeks his team has no game: weeks the schedule has games for, in which his
-    team is absent. A week with no schedule yet is not a bye."""
+    """player_id -> his team's bye week, read from `draft_board.bye_week`, the one bye map the
+    warehouse validates against a complete schedule (every team exactly one). A player with no
+    team or no bye week has none here, so his missing weeks stay unknown rather than become byes."""
     frame = q(
-        "SELECT db.player_id, t.week FROM ("
-        "  SELECT DISTINCT player_id, team FROM draft_board WHERE team IS NOT NULL) db "
-        "JOIN (SELECT DISTINCT g.team, w.week FROM game_environment g "
-        "      JOIN (SELECT DISTINCT week FROM game_environment WHERE season = ?) w ON TRUE "
-        "      WHERE g.season = ?) t ON t.team = db.team "
-        "WHERE NOT EXISTS (SELECT 1 FROM game_environment e "
-        "  WHERE e.season = ? AND e.week = t.week AND e.team = t.team)",
-        [season, season, season],
+        "SELECT DISTINCT player_id, bye_week FROM draft_board "
+        "WHERE season = ? AND bye_week IS NOT NULL", [season],
     )
-    byes: dict[str, set[int]] = {}
-    for row in frame.itertuples():
-        byes.setdefault(row.player_id, set()).add(int(row.week))
-    return byes
+    return {row.player_id: {int(row.bye_week)} for row in frame.itertuples()}
 
 
 def _trade_inputs_files() -> list[tuple[Path, str, dict]]:

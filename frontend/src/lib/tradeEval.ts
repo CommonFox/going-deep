@@ -68,28 +68,50 @@ function afterRoster(
   return { roster, dropped }
 }
 
-function weeklyPoints(roster: string[], input: TradeInput): Record<number, number> {
+const FLEX_POSITIONS = ['RB', 'WR', 'TE']
+
+/** The positions a slot label ("RB1", "FLEX2", "SUPERFLEX1") can seat. */
+function eligible(slot: string): string[] {
+  const label = slot.replace(/\d+$/, '')
+  if (label === 'FLEX') return FLEX_POSITIONS
+  if (label === 'SUPERFLEX') return [...FLEX_POSITIONS, 'QB']
+  return [label]
+}
+
+/** Per week, the lineup's points and the positions its open slots could still seat. */
+function fillWeeks(roster: string[], input: TradeInput) {
   const points: Record<number, number> = {}
+  const open: Record<number, Set<string>> = {}
   for (const week of input.weeks) {
     const pool: Player[] = roster
       .filter((id) => String(week) in (input.projections[id] ?? {}))
       .map((id) => [id, input.players[id].position, input.projections[id][String(week)]] as const)
-    points[week] = fillLineup(pool, input.slots, input.flex, input.superflex).total
+    const { assignment, total } = fillLineup(pool, input.slots, input.flex, input.superflex)
+    points[week] = total
+    open[week] = new Set(
+      Object.entries(assignment).filter(([, id]) => id === null).flatMap(([slot]) => eligible(slot)),
+    )
   }
-  return points
+  return { points, open }
 }
 
+/** Players with an unexplained missing week where their roster's lineup has an open slot they
+ * could fill (see the Python twin). */
 function unprojected(
-  rosters: string[][], players: Record<string, PlayerInfo>, weeks: number[],
+  rosters: { roster: string[]; open: Record<number, Set<string>> }[],
+  players: Record<string, PlayerInfo>, weeks: number[],
 ): { player_id: string; weeks: number[] }[] {
-  const found = new Map<string, number[]>()
-  for (const roster of rosters) {
+  const found = new Map<string, Set<number>>()
+  for (const { roster, open } of rosters) {
     for (const id of roster) {
-      const missing = (players[id].unprojected_weeks ?? []).filter((w) => weeks.includes(w))
-      if (missing.length) found.set(id, [...missing].sort((a, b) => a - b))
+      for (const week of players[id].unprojected_weeks ?? []) {
+        if (weeks.includes(week) && open[week].has(players[id].position)) {
+          found.set(id, (found.get(id) ?? new Set()).add(week))
+        }
+      }
     }
   }
-  return [...found.keys()].sort().map((id) => ({ player_id: id, weeks: found.get(id)! }))
+  return [...found.keys()].sort().map((id) => ({ player_id: id, weeks: [...found.get(id)!].sort((a, b) => a - b) }))
 }
 
 function sumWeeks(change: Record<number, number>, first: number, last: number): number {
@@ -107,8 +129,8 @@ export function evaluateTrade(input: TradeInput): Record<string, SideResult> {
     const other = sides.find((s) => s !== side)!
     const received = [...input.package[other].gives]
     const { roster, dropped } = afterRoster(input.teams[side], input.package[side], received, input.players)
-    const before = weeklyPoints(input.teams[side].roster, input)
-    const after = weeklyPoints(roster, input)
+    const { points: before, open: beforeOpen } = fillWeeks(input.teams[side].roster, input)
+    const { points: after, open: afterOpen } = fillWeeks(roster, input)
     const change: Record<number, number> = {}
     for (const week of input.weeks) change[week] = after[week] - before[week]
     result[side] = {
@@ -118,7 +140,10 @@ export function evaluateTrade(input: TradeInput): Record<string, SideResult> {
       playoff_change: sumWeeks(change, LAST_REGULAR_WEEK + 1, LAST_PLAYOFF_WEEK),
       trade_value_change: value(roster) - value(input.teams[side].roster),
       dropped,
-      unprojected: unprojected([input.teams[side].roster, roster], input.players, input.weeks),
+      unprojected: unprojected(
+        [{ roster: input.teams[side].roster, open: beforeOpen }, { roster, open: afterOpen }],
+        input.players, input.weeks,
+      ),
     }
   }
   return result

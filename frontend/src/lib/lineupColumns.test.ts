@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { benchColumns, starterColumns, type BenchDisplayRow, type StarterDisplayRow } from './lineupColumns'
-import { weeklyRankTier } from './playerDetail'
+import { lineupRankTier, weeklyRankTier } from './playerDetail'
 import type { OptimalLineupRow, WeeklyPlayerContextRow } from './fixtures'
 import { weeklyPlayerContextFixture } from './fixtures'
 
@@ -38,10 +38,10 @@ function rankTierColumn<T>(columns: { key: string; render?: (row: T) => unknown 
 }
 
 describe('starterColumns rank/tier', () => {
-  it('renders weeklyRankTier(row.context), identical to the detail panel formatter', () => {
+  it('renders lineupRankTier(row.context), identical to the detail panel formatter', () => {
     const row: StarterDisplayRow = { ...STARTER_ROW, context: CONTEXT_ROW }
     const render = rankTierColumn<StarterDisplayRow>(starterColumns)
-    expect(render(row)).toBe(weeklyRankTier(CONTEXT_ROW))
+    expect(render(row)).toBe(lineupRankTier(CONTEXT_ROW))
     expect(render(row)).toBe('WR22 · tier 2')
   })
 
@@ -60,7 +60,7 @@ describe('benchColumns rank/tier', () => {
     projected_points: 9.97,
   }
 
-  it('renders weeklyRankTier(row.context), matching the starter column', () => {
+  it('renders lineupRankTier(row.context), matching the starter column', () => {
     const row: BenchDisplayRow = { ...BENCH_ROW, context: CONTEXT_ROW }
     const render = rankTierColumn<BenchDisplayRow>(benchColumns)
     expect(render(row)).toBe('WR22 · tier 2')
@@ -82,5 +82,15 @@ describe('projected column', () => {
     expect(render({ ...STARTER_ROW, projected_points: null })).toBe('Not projected')
     expect(render({ ...STARTER_ROW, player_id: null, projected_points: null })).toBe('—')
     expect(render({ ...STARTER_ROW, projected_points: 9.97 })).toBe('9.97 pts')
+  })
+
+  it('shows the kicker model rank on Lineup while Weekly Rankings keeps the vendor rank', () => {
+    const kicker: WeeklyPlayerContextRow = {
+      ...CONTEXT_ROW, position: 'K',
+      weekly_position_rank: 2, weekly_position_tier: 1, lineup_position_rank: 1, lineup_position_tier: 1,
+    }
+    const render = rankTierColumn<StarterDisplayRow>(starterColumns)
+    expect(render({ ...STARTER_ROW, context: kicker })).toBe('K1 · tier 1')
+    expect(weeklyRankTier(kicker)).toBe('K2 · tier 1')
   })
 })

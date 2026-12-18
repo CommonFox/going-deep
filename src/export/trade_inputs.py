@@ -77,9 +77,10 @@ def trade_inputs_payload(
     `player_injury_status`; a player with no row, or no `player_id`, carries null for both.
     `bye_weeks`: player_id -> weeks his team has no game.
 
-    Each player's `unprojected_weeks` are the remaining weeks with no projection that are neither
-    a bye nor explained by an Out/IR-type status (`UNAVAILABLE`): those are a known zero, these are
-    a number nobody published, and the trade evaluator flags them instead of scoring them as 0.
+    An Out/IR-type status (`UNAVAILABLE`) is this week's report, so it scores this week as a known
+    zero; later weeks are unknown. Each player's `unprojected_weeks` are the remaining weeks with
+    no projection that are not a bye: a number nobody published, which the trade evaluator flags
+    (where a starting slot is open) instead of scoring as 0.
     """
     byes = bye_weeks or {}
     status_by, source_by = {}, {}
@@ -99,16 +100,22 @@ def trade_inputs_payload(
     def source(player_id):
         return None if injury(player_id) is None else source_by.get(player_id)
 
-    def unprojected(player_id, projected: list) -> list[int]:
-        if player_id is not None and injury(player_id) in UNAVAILABLE:
-            return []
-        skip = byes.get(player_id, set()) if player_id is not None else set()
-        return [w for w, p in zip(weeks, projected) if p is None and w not in skip]
+    def unavailable(player_id) -> bool:
+        return player_id is not None and injury(player_id) in UNAVAILABLE
 
     def points(player_id) -> list:
         if player_id is None or pd.isna(player_id):
             return [None] * len(weeks)
-        return [points_by.get((player_id, w)) for w in weeks]
+        found = [points_by.get((player_id, w)) for w in weeks]
+        # The status is this week's report: Out/IR is a known zero for this week whatever number
+        # a source still carries, and says nothing about the weeks after it.
+        if unavailable(player_id):
+            found[0] = 0.0
+        return found
+
+    def unprojected(player_id, projected: list) -> list[int]:
+        skip = byes.get(player_id, set()) if player_id is not None else set()
+        return [w for w, p in zip(weeks, projected) if p is None and w not in skip]
 
     players = []
     for row in rostered[rostered["position"].isin(_SKILL_POSITIONS)].itertuples():

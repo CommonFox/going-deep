@@ -102,12 +102,18 @@ _BENCH_OUTPUT_COLUMNS = [
 ]
 
 
-def attach_injury_status(rows: pd.DataFrame, status: pd.DataFrame) -> pd.DataFrame:
-    """`rows` (`league_key`, `season`, `week`, `player_id`) with the `player_injury_status` label
-    for that league and week; null for an empty slot or a player nobody reports on."""
-    keys = ["league_key", "season", "week", "player_id"]
-    labels = status[keys + ["injury_status", "injury_status_source"]]
-    return rows.merge(labels, on=keys, how="left")
+def attach_injury_status(
+    rows: pd.DataFrame, status: pd.DataFrame, id_column: str = "player_id",
+) -> pd.DataFrame:
+    """`rows` (`league_key`, `season`, `week`, and `id_column`) with the `player_injury_status`
+    label for that league and week; null for an empty slot or a player nobody reports on.
+    `id_column` lets a bench row whose `player_id` is deliberately blank carry the id it resolved
+    to under another name."""
+    keys = ["league_key", "season", "week"]
+    labels = status[keys + ["player_id", "injury_status", "injury_status_source"]].rename(
+        columns={"player_id": id_column},
+    )
+    return rows.merge(labels, on=keys + [id_column], how="left")
 
 
 def resolve_player_ids(roster: pd.DataFrame, identity: pd.DataFrame) -> pd.DataFrame:
@@ -280,7 +286,7 @@ def bench_rows(
     bench = [
         {
             "player_id": player_id, "player_name": names.get(player_id), "position": position,
-            "projected_points": points,
+            "projected_points": points, "status_player_id": player_id,
         }
         for player_id, position, points in candidates
         if player_id not in started
@@ -288,12 +294,14 @@ def bench_rows(
     unresolved = [
         {
             "player_id": None, "player_name": row.player_name, "position": row.position,
-            "projected_points": None,
+            "projected_points": None, "status_player_id": row.player_id,
         }
         for row in missing.itertuples()
         if row.player_id not in started
     ]
-    columns = ["player_id", "player_name", "position", "projected_points"]
+    # `status_player_id` is the resolved id the injury label joins on; a missing-projection row's
+    # `player_id` stays blank, so it cannot be the join key.
+    columns = ["player_id", "player_name", "position", "projected_points", "status_player_id"]
     return pd.DataFrame(bench + unresolved, columns=columns)
 
 
@@ -388,7 +396,7 @@ def build_optimal_lineup() -> None:
         "FROM player_injury_status"
     )
     lineup = attach_injury_status(lineup, status)[_OUTPUT_COLUMNS]
-    bench = attach_injury_status(bench, status)[_BENCH_OUTPUT_COLUMNS]
+    bench = attach_injury_status(bench, status, "status_player_id")[_BENCH_OUTPUT_COLUMNS]
 
     con = duckdb.connect(str(WAREHOUSE_PATH))
     con.execute("CREATE OR REPLACE TABLE optimal_lineup AS SELECT * FROM lineup")

@@ -94,6 +94,13 @@ export function weeklyRankTier(row: WeeklyPlayerContextRow | undefined): string 
   return `${row.position}${row.weekly_position_rank} · tier ${row.weekly_position_tier}`
 }
 
+// The Lineup page ranks a kicker on the in-house model, which Weekly Rankings does not use, so it
+// reads its own pair of columns (weekly_player_context.py: `lineup_position_*`).
+export function lineupRankTier(row: WeeklyPlayerContextRow | undefined): string {
+  if (row?.lineup_position_rank == null || row?.lineup_position_tier == null) return UNKNOWN
+  return `${row.position}${row.lineup_position_rank} · tier ${row.lineup_position_tier}`
+}
+
 function rankTierField(row: WeeklyPlayerContextRow | undefined): DetailField {
   const label = 'Position rank / tier'
   if (row?.weekly_position_rank == null || row?.weekly_position_tier == null) {

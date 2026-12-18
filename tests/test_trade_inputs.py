@@ -182,25 +182,36 @@ def test_players_carry_their_injury_status_and_source():
 
 
 # 9. `unprojected_weeks`: the remaining weeks a player has no projection for that the page cannot
-#    explain — not a bye (`bye_weeks`), and not because he is Out or IR (a known zero). A player
-#    with no resolved id has no projection to find, so every remaining week is unprojected.
-def test_unprojected_weeks_exclude_byes_and_unavailable_players():
+#    explain — not a bye (`bye_weeks`), and not the week a confirmed Out/IR status covers. The
+#    status is the current week's report, so that week scores a known zero (whatever stale number
+#    a source still carries) and later weeks stay unknown. A player with no resolved id has no
+#    projection to find, so every remaining week is unprojected.
+def test_unprojected_weeks_exclude_byes_and_the_confirmed_unavailable_week():
     payload = trade_inputs_payload(
         "sleeper", 2026, 15,
         rostered(
             (1, "100", "00-A", "A Back", "RB", "active"),
             (1, "200", "00-B", "B Back", "RB", "active"),
             (1, "300", "00-C", "C Back", "RB", "active"),
+            (1, "400", "00-D", "D Back", "RB", "active"),
             (1, "555", None, "Mystery Man", "WR", "active"),
         ),
-        free(), pd.DataFrame([("00-A", 15, 9.0), ("00-A", 17, 8.0)], columns=["player_id", "week", "points"]),
-        LIMITS, injuries(("00-C", "IR", "sleeper")), bye_weeks={"00-A": {16}},
+        free(), pd.DataFrame(
+            [("00-A", 15, 9.0), ("00-A", 17, 8.0), ("00-C", 15, 7.5), ("00-D", 15, 6.0), ("00-D", 17, 5.0)],
+            columns=["player_id", "week", "points"],
+        ),
+        LIMITS, injuries(("00-C", "IR", "sleeper"), ("00-D", "Questionable", "espn")),
+        bye_weeks={"00-A": {16}},
     )
 
-    got = {p["player_name"]: p["unprojected_weeks"] for p in payload["players"]}
-    assert got == {
+    by_name = {p["player_name"]: p for p in payload["players"]}
+    assert {n: p["unprojected_weeks"] for n, p in by_name.items()} == {
         "A Back": [],
         "B Back": [15, 16, 17],
-        "C Back": [],
+        "C Back": [16, 17],
+        "D Back": [16],
         "Mystery Man": [15, 16, 17],
     }
+    assert by_name["C Back"]["points"] == [0.0, None, None]
+    assert by_name["D Back"]["points"] == [6.0, None, 5.0]
+    assert by_name["A Back"]["points"] == [9.0, None, 8.0]

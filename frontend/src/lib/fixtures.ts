@@ -125,6 +125,8 @@ export interface WeeklyPlayerContextRow {
   outcome_position_floor_threshold: number | null
   weekly_position_rank: number | null
   weekly_position_tier: number | null
+  lineup_position_rank?: number | null
+  lineup_position_tier?: number | null
   injury_status?: string | null
   injury_status_source?: string | null
   game_is_bye?: boolean | null
@@ -341,6 +343,8 @@ export const weeklyPlayerContextFixture: WeeklyPlayerContextRow[] = [
     outcome_position_floor_threshold: 13.0,
     weekly_position_rank: 3,
     weekly_position_tier: 1,
+    lineup_position_rank: 3,
+    lineup_position_tier: 1,
   },
   {
     league_key: 'sleeper',
@@ -398,6 +402,8 @@ export const weeklyPlayerContextFixture: WeeklyPlayerContextRow[] = [
     outcome_position_floor_threshold: 5.0,
     weekly_position_rank: 22,
     weekly_position_tier: 2,
+    lineup_position_rank: 22,
+    lineup_position_tier: 2,
   },
 ]
 
