@@ -33,7 +33,7 @@ player worth less than the waiver wire is negative.
 QB/RB/WR/TE only, because `ros_points` carries nothing else (`weekly_stats` has no K/DST/P rows).
 A player with no `ros_points` keeps his row with null values and takes no part in the replacement
 level. `games_remaining` counts the games `ros_points` still projects: the team's games after the last week
-`weekly_stats` holds (never past the as-of week), through week 18. A bye is no game. A player whose
+of the team's own `weekly_stats` rows (never past the as-of week), through week 18. A bye is no game. A player whose
 team did not resolve has a null count, and one with none left has a null `ros_points_per_game`
 rather than an infinite one.
 
@@ -50,6 +50,7 @@ import pandas as pd
 
 from src import console
 from src.gold.points_over_replacement import _replacement_levels
+from src.silver.teams import normalize_team
 
 WAREHOUSE_PATH = Path("data/warehouse.duckdb")
 
@@ -63,14 +64,28 @@ _OUTPUT_COLUMNS = [
 ]
 
 
-def games_remaining(team_games: pd.DataFrame, scored_through: int) -> dict[str, int]:
-    """Games each team plays after `scored_through`, through the last projected week.
+def games_remaining(team_games: pd.DataFrame, team_stats: pd.DataFrame, as_of_week: int) -> dict[str, int]:
+    """Games each team has left that `ros_points` still holds.
 
     `team_games`: one row per team per game, columns `team` and `week` (the shape of
-    `game_environment`). A team on bye in a week simply has no row for it.
+    `game_environment`); a bye is simply no row. `team_stats`: `team` and `week` of `weekly_stats`
+    rows. A team's played games end at the last week of its own rows, capped at `as_of_week`:
+    `weekly_stats` refreshes nightly, so on a Sunday-morning build Thursday's game is in while
+    everyone else's same-week game is not. Teams are normalized as `draft_board` normalizes them.
     """
-    left = team_games[(team_games["week"] > scored_through) & (team_games["week"] <= LAST_PROJECTED_WEEK)]
-    return left.groupby("team").size().to_dict()
+    stats = team_stats[team_stats["week"] <= as_of_week]
+    last_scored = stats.assign(team=stats["team"].map(normalize_team)).groupby("team")["week"].max()
+    games = team_games.assign(team=team_games["team"].map(normalize_team))
+    left = games[
+        (games["week"] > games["team"].map(last_scored).fillna(0)) & (games["week"] <= LAST_PROJECTED_WEEK)
+    ]
+    counts = left.groupby("team").size().to_dict()
+    return {team: counts.get(team, 0) for team in games["team"].unique()}
+
+
+def games_for_players(teams: pd.Series, left: dict[str, int]) -> pd.Series:
+    """Each player's team's games left: 0 for a resolved team with none, null for an unresolved one."""
+    return teams.map(lambda team: None if pd.isna(team) else left.get(team, 0)).astype("Int64")
 
 
 def trade_value_frame(ros: pd.DataFrame, league: pd.Series) -> pd.DataFrame:
@@ -105,11 +120,10 @@ def build_trade_value() -> None:
     season, week = con.execute("SELECT CAST(season AS BIGINT), week FROM sleeper_nfl_state").fetchone()
     leagues = con.sql("SELECT * FROM league_settings").df()
     team_games = con.sql(f"SELECT team, week FROM game_environment WHERE season = {season}").df()
-    (last_scored,) = con.execute(
-        "SELECT COALESCE(MAX(week), 0) FROM weekly_stats WHERE season = ? AND season_type = 'REG' "
-        "AND week <= ?", [season, week],
-    ).fetchone()
-    left = games_remaining(team_games, last_scored)
+    team_stats = con.sql(
+        f"SELECT DISTINCT team, week FROM weekly_stats WHERE season = {season} AND season_type = 'REG'"
+    ).df()
+    left = games_remaining(team_games, team_stats, week)
     teams = con.sql("SELECT league_key, player_id, team FROM draft_board").df().drop_duplicates(
         ["league_key", "player_id"]
     )
@@ -121,10 +135,7 @@ def build_trade_value() -> None:
         league_ros = ros[ros["league_key"] == league["league_key"]].merge(
             teams, on=["league_key", "player_id"], how="left",
         )
-        # A resolved team with no games left is 0; an unresolved team stays null.
-        league_ros["games_remaining"] = league_ros["team"].map(
-            lambda team: None if pd.isna(team) else left.get(team, 0)
-        ).astype("Int64")
+        league_ros["games_remaining"] = games_for_players(league_ros["team"], left)
         frame = trade_value_frame(league_ros, league)
         frame["week"] = week
         frames.append(frame)
