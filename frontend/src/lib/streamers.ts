@@ -165,7 +165,6 @@ export function latestStreamerWeek(manifest: Manifest, leagueKey: string, season
 /** The subset of a `league_rosters` row the tag reads. */
 export interface LeagueRosterRow {
   player_id: string | null
-  position: string
   is_mine: boolean
 }
 

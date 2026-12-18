@@ -145,7 +145,7 @@ describe('position chips and filtering', () => {
   it('filters to one position, or to everyone for ALL', () => {
     const rows = [
       ...weeks({ 5: 8, 6: 7, 7: 9 }),
-      ...weeks({ 5: 4, 6: 4, 7: 4 }, { player_id: 'D1', player_name: 'Defense', position: 'DST' }),
+      ...weeks({ 5: 4, 6: 4, 7: 4 }, { player_id: 'D1', player_name: 'Defense' }),
     ]
     const built = buildStreamers(rows, 5)
     expect(filterStreamers(built, 'DST').map((p) => p.player_id)).toEqual(['D1'])
@@ -227,15 +227,15 @@ describe('latestTableWeek', () => {
 
 describe('streamerTag', () => {
   const rostered = rosteredIds([
-    { player_id: 'K2', position: 'K', is_mine: false },
-    { player_id: 'SF', position: 'DST', is_mine: false },
-    { player_id: null, position: 'K', is_mine: false },
+    { player_id: 'K2', is_mine: false },
+    { player_id: 'SF', is_mine: false },
+    { player_id: null, is_mine: false },
   ])
   it('is Mine for a player on my own roster, whatever the league rosters say', () => {
     expect(streamerTag('K1', new Set(['K1']), rostered)).toBe('mine')
   })
   it('is Mine for my team in league_rosters too', () => {
-    const mineRostered = rosteredIds([{ player_id: 'K5', position: 'K', is_mine: true }])
+    const mineRostered = rosteredIds([{ player_id: 'K5', is_mine: true }])
     expect(streamerTag('K5', new Set(), mineRostered)).toBe('mine')
   })
   it('is Rostered for a kicker or defense another team holds', () => {
