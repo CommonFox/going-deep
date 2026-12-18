@@ -48,7 +48,7 @@ export function ScheduleStrength() {
   const { leagueKey } = useLeague()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
-  const [horizon, setHorizon] = useState<Horizon>('ros')
+  const [chosen, setChosen] = useState<Horizon>('ros')
 
   useEffect(() => {
     let cancelled = false
@@ -78,6 +78,9 @@ export function ScheduleStrength() {
   }, [leagueKey, retryToken])
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
+  // Once the playoffs start no rest-of-season weeks are left; open on the stretch that has games.
+  const horizon: Horizon =
+    chosen === 'ros' && rows.length > 0 && !rows.some((r) => r.horizon === 'ros') ? 'playoffs' : chosen
   const grid = useMemo(() => buildGrid(rows, horizon), [rows, horizon])
   const span = useMemo(() => horizonSpan(rows, horizon), [rows, horizon])
   const teamCounts = useMemo(() => {
@@ -111,7 +114,7 @@ export function ScheduleStrength() {
               title={`${cell.gamesRated} of ${cell.games} opponents rated`}
             >
               <span className={styles.rank}>#{cell.rank}</span>
-              <span className={styles.avg}>{cell.avg.toFixed(1)}</span>
+              <span>{cell.avg.toFixed(1)}</span>
             </span>
           )
         },
@@ -151,7 +154,7 @@ export function ScheduleStrength() {
               type="button"
               className={styles.toggleButton}
               aria-pressed={horizon === key}
-              onClick={() => setHorizon(key)}
+              onClick={() => setChosen(key)}
             >
               {label}
             </button>

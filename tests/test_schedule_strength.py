@@ -35,6 +35,8 @@ Full test list (agreed before any code was written):
     kicks differently disagree
 17. `playoff_start_week` reads Sleeper's `playoff_week_start` and, for ESPN, the week after its
     regular-season matchup periods
+18. once the as-of week is at or past the playoff start no rest-of-season weeks remain: that
+    horizon has no rows (never a backwards span) and playoffs starts at the as-of week
 """
 
 import json
@@ -321,3 +323,19 @@ def test_playoff_start_week_reads_each_platforms_own_setting():
     assert playoff_start_week("sleeper", {"playoff_week_start": 15}) == 15
     assert playoff_start_week("sleeper", {"playoff_week_start": 14}) == 14
     assert playoff_start_week("espn", {"matchupPeriodCount": 14}) == 15
+
+
+# 18. As of week 15 (the playoff start) nothing of the rest of season remains: no `ros` rows, not a
+#     week 15-to-14 span of empty cells. Playoffs runs 15-17; as of 16 it starts at 16.
+def test_no_rest_of_season_rows_once_the_playoffs_have_started():
+    allowed_frame = allowed(("A", "QB", 10.0, 1.0))
+    schedule = games((15, "HOME", "A"), (16, "HOME", "A"), (17, "HOME", "A"))
+
+    at_start = run(allowed_frame, schedule, as_of_week=15)
+    during = run(allowed_frame, schedule, as_of_week=16)
+
+    assert set(at_start["horizon"]) == {"playoffs"}
+    assert (cell(at_start, "HOME", "QB", "playoffs")[["first_week", "last_week", "games"]].tolist()) == [15, 17, 3]
+    assert set(during["horizon"]) == {"playoffs"}
+    assert cell(during, "HOME", "QB", "playoffs")["first_week"] == 16
+    assert cell(during, "HOME", "QB", "playoffs")["games"] == 2

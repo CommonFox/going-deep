@@ -147,6 +147,10 @@ def schedule_strength(
     teams = sorted(games["team"].unique())
     frames = []
     for horizon, (first_week, last_in_horizon) in horizons.items():
+        # Once the as-of week reaches the playoffs no rest-of-season weeks remain; writing the
+        # backwards span (15 to 14) would show a grid of empty rows instead of an empty state.
+        if first_week > last_in_horizon:
+            continue
         in_horizon = games[(games["week"] >= first_week) & (games["week"] <= last_in_horizon)]
         base = pd.DataFrame(
             [(team, position) for team in teams for position in positions],
