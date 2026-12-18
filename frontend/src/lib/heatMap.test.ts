@@ -1,7 +1,7 @@
 /** Heat-map tints for the Stats tables (--good/--bad at low opacity).
  *
  * 1. Each value is scored by its percentile among the column's non-null values, so one outlier
- *    cannot wash the rest out: [1,2,3,4,100] tints 4 and 100 equally.
+ *    cannot wash the rest out: in [1,2,3,4,100] the 4 tints at half strength and 100 at full.
  * 2. Higher-is-better: the lowest value is the strongest `bad`, the highest the strongest `good`,
  *    the median untinted. Lower-is-better (interceptions, drops) flips both.
  * 3. Alpha never exceeds MAX_HEAT_ALPHA, and the extremes reach it exactly.

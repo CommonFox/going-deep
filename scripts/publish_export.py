@@ -8,7 +8,7 @@ that can fail or be skipped without threatening that guarantee.
 
 Uploads every file under `data/export/` to the same relative path in the Blob store, so the
 pathname scheme the SPA already fetches by (`<table>/<league_key>/<season>-<week>.json`,
-`manifest.json`, `current_week.json`) carries over unchanged — the deployed `api/data.ts` function
+the season-keyed `<table>/<season>.json`, `manifest.json`, `current_week.json`) carries over unchanged — the deployed `api/data.ts` function
 and this script agree on paths without either naming the other's convention. `overwrite=True`
 because every file here is a snapshot of "the current export", not an archive — the whole point is
 that the SPA always reads the latest build, matching `manifest.json`'s own `built_at` contract.

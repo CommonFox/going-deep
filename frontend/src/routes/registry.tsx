@@ -6,6 +6,7 @@ import { ViewingGuide } from './ViewingGuide'
 import { WeeklyRankings } from './WeeklyRankings'
 import { ScheduleStrength } from './ScheduleStrength'
 import { StatProjections } from './StatProjections'
+import { Stats } from './Stats'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -69,6 +70,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: StatProjections,
+    },
+  {
+    path: '/stats/season',
+    title: 'Season stats',
+    description: 'Player and team season stats by tab, with usage, efficiency and heat-map shading.',
+    section: 'stats',
+    weekly: false,
+    component: Stats,
   },
   {
     path: '/kitchen-sink',

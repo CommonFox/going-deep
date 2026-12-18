@@ -225,6 +225,20 @@ def test_bio_age_is_on_september_first_and_experience_counts_from_the_rookie_sea
     assert (row["draft_round"], row["draft_pick"]) == (1, 11)
 
 
+# 9b. One unparseable upstream birth_date gives that player a null age; it never stops the export.
+def test_an_unparseable_birth_date_gives_a_null_age_and_does_not_raise():
+    bio = pd.DataFrame([{
+        "player_id": "p1", "birth_date": "not a date", "height": 73, "weight": 205,
+        "college_name": "Ohio State", "draft_year": 2022, "draft_round": 1, "draft_pick": 11,
+        "rookie_season": 2022,
+    }])
+
+    row = one(players(weekly({"week": 1}), bio=bio))
+
+    assert pd.isna(row["age"])
+    assert row["experience"] == 2
+
+
 # 10
 @pytest.mark.parametrize("position, games, attempts, carries, targets, expected", [
     ("QB", 3, 45, 0, 0, True),

@@ -79,8 +79,8 @@
   min-width: 0;
 }
 
-/* Fourteen stat columns do not fit a phone; the table scrolls inside itself instead of widening
-   the page. */
+/* A wide column set scrolls inside the table's own container instead of widening the page; below
+   480px DataTable stacks each row into a card, so this only matters above that. */
 .tableScroll {
   min-width: 0;
   overflow-x: auto;
