@@ -35,3 +35,30 @@ def test_only_unplayed_outdoor_games_inside_the_forecast_window_are_asked_about(
         game("too_far_out", "outdoors", "2027-01-10"),
     ])
     assert outdoor_upcoming_games(games, "2026-12-17")["game_id"].tolist() == ["upcoming_outdoor"]
+
+
+# A failed forecast fetch must blank the game's temperature, not leave an older forecast to be
+# loaded later: weather_forecasts reads each game's latest snapshot.
+import json
+
+import requests
+
+from src.silver import weather
+
+
+def _down(*args, **kwargs):
+    raise requests.ConnectionError("down")
+
+
+def test_failed_fetch_supersedes_an_older_forecast_with_a_blank(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(weather, "RAW_DIR", tmp_path)
+    old = tmp_path / "forecast_g1_20261215T120000000000.json"
+    old.write_text(json.dumps([{"game_id": "g1", "kickoff": "2026-12-20 13:00", "temp": 18.0}]))
+    monkeypatch.setattr(requests, "get", _down)
+    game = type("Game", (), {"game_id": "g1", "gameday": "2026-12-20", "gametime": "13:00",
+                              "stadium_id": "CIN00"})()
+
+    weather.archive_forecast(game, 39.0955, -84.516)
+
+    assert weather.latest_forecasts(tmp_path)["g1"]["temp"] is None
+    assert "g1" in capsys.readouterr().out

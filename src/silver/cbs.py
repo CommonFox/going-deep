@@ -15,6 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from src import console
+from src.silver.archive_fallback import archived_or_raise
 from src.silver.teams import normalize_team
 
 RAW_DIR = Path("data/raw/cbs")
@@ -33,10 +34,13 @@ _TEAM_ABBR_RE = re.compile(r"/nfl/teams/([A-Z]+)/")
 def fetch_season_projections(position: str, scoring: str, season: int) -> Path:
     """Fetch one position/scoring format's season-long projections and save raw HTML."""
     url = f"{BASE_URL}/{position}/{season}/season/projections/{SCORING_FORMATS[scoring]}/"
-    response = requests.get(url, headers=HEADERS)
-    response.raise_for_status()
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
     raw_path = RAW_DIR / f"proj_{position.lower()}_{scoring}_{season}.html"
+    try:
+        response = requests.get(url, headers=HEADERS)
+        response.raise_for_status()
+    except requests.RequestException as error:
+        return archived_or_raise(raw_path, "cbs", error)
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
     raw_path.write_text(response.text)
     console.archived(raw_path)
     return raw_path

@@ -16,6 +16,7 @@ import requests
 
 from src import console
 from src.silver import snapshots
+from src.silver.archive_fallback import archived_or_raise
 
 RAW_DIR = Path("data/raw/fantasypros")
 WAREHOUSE_PATH = Path("data/warehouse.duckdb")
@@ -69,7 +70,10 @@ def _load_json_to_table(raw_path: Path, table_name: str) -> None:
 def fetch_draft_rankings(scoring: str) -> Path:
     """Fetch preseason overall consensus rankings for a scoring format and save raw to JSON."""
     slug = DRAFT_SCORING_FORMATS[scoring]
-    players = _get_players(f"{BASE_URL}/{slug}.php")
+    try:
+        players = _get_players(f"{BASE_URL}/{slug}.php")
+    except requests.RequestException as error:
+        return archived_or_raise(RAW_DIR / f"draft_{scoring}.json", "fantasypros draft rankings", error)
     return _save_raw_json(players, f"draft_{scoring}")
 
 

@@ -26,6 +26,9 @@ for arg in "$@"; do
 done
 
 BUILD_START=$SECONDS
+# Names this build in data/raw/fetch_log.jsonl, so the coverage gate can tell a feed fetched now from
+# one that only has an old archive.
+export GOING_DEEP_BUILD_ID="$(date -u +%Y%m%dT%H%M%S)-$$"
 
 # Print a step's name, run it, then report how long it took. Timing is the other
 # half of "where we're at": nfl_data takes minutes and the gold layer seconds, so
@@ -166,6 +169,10 @@ run src.gold.streamer_projections
 run src.gold.viewing_guide
 
 echo "── export ────────────────────────────────────────────────"
+# The export stamps a fresh built_at on whatever the warehouse holds, so a build whose current week
+# lacks projections or rosters, or whose weekly feeds were not fetched just now, stops here and the
+# site keeps its last complete release.
+run src.export.gate
 # Reads the warehouse this build just finished writing and writes the JSON the SPA (#111) fetches
 # statically. Runs last among the data-producing steps so the export can never drift from a
 # gold table that hadn't landed yet.

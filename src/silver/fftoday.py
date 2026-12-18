@@ -15,6 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from src import console
+from src.silver.archive_fallback import archived_or_raise
 from src.silver.teams import normalize_team
 
 RAW_DIR = Path("data/raw/fftoday")
@@ -45,20 +46,26 @@ def _merge_name(name: str) -> str:
 
 
 def fetch_season_projections(position: str, scoring: str, season: int) -> Path:
-    """Fetch one position/scoring format's season-long projections and save raw HTML."""
-    time.sleep(REQUEST_DELAY_SECONDS)
-    response = requests.get(
-        BASE_URL,
-        params={
-            "Season": season,
-            "PosID": POSITIONS[position],
-            "LeagueID": SCORING_FORMATS[scoring],
-        },
-        headers=HEADERS,
-    )
-    response.raise_for_status()
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    """Fetch one position/scoring format's season-long projections and save raw HTML.
+
+    A failed fetch returns the archived page instead (see `archive_fallback`).
+    """
     raw_path = RAW_DIR / f"proj_{position.lower()}_{scoring}_{season}.html"
+    time.sleep(REQUEST_DELAY_SECONDS)
+    try:
+        response = requests.get(
+            BASE_URL,
+            params={
+                "Season": season,
+                "PosID": POSITIONS[position],
+                "LeagueID": SCORING_FORMATS[scoring],
+            },
+            headers=HEADERS,
+        )
+        response.raise_for_status()
+    except requests.RequestException as error:
+        return archived_or_raise(raw_path, "fftoday", error)
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
     raw_path.write_text(response.text)
     console.archived(raw_path)
     return raw_path

@@ -10,7 +10,7 @@ import requests
 from dotenv import load_dotenv
 
 from src import console
-from src.silver import snapshots
+from src.silver import fetch_log, snapshots
 from src.silver.teams import normalize_team
 
 load_dotenv()
@@ -98,6 +98,7 @@ def load_teams(raw_path: Path) -> None:
 def fetch_rosters(league_id: str, season: int) -> Path:
     """Fetch team rosters (owned players) and save raw to JSON."""
     data = _get(_league_url(league_id, season), params={"view": "mRoster"})
+    fetch_log.record("espn_rosters")
     return _save_raw_json(data["teams"], f"rosters_{league_id}_{season}")
 
 
@@ -149,6 +150,7 @@ def fetch_player_ownership(league_id: str, season: int) -> Path:
             )
         },
     )
+    fetch_log.record("espn_player_pool")
     path, is_new = snapshots.save_json_snapshot(
         RAW_DIR, f"player_ownership_{league_id}_{season}", data["players"]
     )

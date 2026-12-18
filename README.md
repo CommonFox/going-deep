@@ -564,6 +564,16 @@ rebuild to the deployed site, and why.
    `src.export.build` — reads the finished warehouse and writes JSON under `data/export/`, one file
    per `(table, league_key, season, week)` (see `src/export/build.py`'s own docstring). This part is
    local and network-free, like every other build step.
+
+   **When a source is down.** Preseason-only sources (FFToday, CBS, FFC's past-season ADP,
+   FantasyPros draft rankings) have nothing new in season, so a failed fetch there prints a note and
+   loads the archived raw file instead. Weekly decision feeds (Sleeper, ESPN, nflverse) get no such
+   fallback: a failed fetch stops the build, because the export stamps a fresh `built_at` on
+   whatever the warehouse holds and the freshness banner reads only that stamp. Just before the
+   export, `src.export.gate` checks each league's current week has projections and rosters and that
+   its feeds were fetched in this build; if not, the build stops, nothing is exported or published,
+   and the site stays on its last complete release. A failed weather fetch leaves that game's
+   temperature blank rather than keeping an older forecast.
 2. `python scripts/publish_export.py` uploads `data/export/` to a private
    [Vercel Blob](https://vercel.com/docs/vercel-blob) store, at the same relative paths. Deliberately
    a separate step from (1): the export write has to stay local-only and reproducible from the raw
