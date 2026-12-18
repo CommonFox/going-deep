@@ -3,14 +3,14 @@
  *
  * Ranked on `trade_value`, the one scale that compares positions. `ros_points` is shown for context
  * but not ranked on, because raw projections do not compare across positions. The schedule-strength
- * column is the `ros`-horizon rank from `schedule_strength` (1 = softest remaining schedule), shown
- * for context only. Rank only, no verdict (roadmap #136). */
+ * column is the rank from `schedule_strength` (1 = softest remaining schedule) for the `ros`
+ * horizon, or `playoffs` once the playoffs have started; shown for context only. Rank only, no verdict (roadmap #136). */
 
 import type { TradeValueRow } from './fixtures'
 import type { AvailableEntry, Manifest } from './manifest'
 import { csvCell } from './csv'
 import { rankByScore } from './rankingShared'
-import type { ScheduleStrengthRow } from './scheduleStrength'
+import type { Horizon, ScheduleStrengthRow } from './scheduleStrength'
 import { FLEX_POSITIONS, ROSTER_TAG_LABELS, type RosterTag } from './weeklyRankings'
 
 // `trade_value` holds only the positions `ros_points` does, so no K/DST/P chips.
@@ -35,10 +35,17 @@ export function filterPlayers(rows: TradeValueRow[], position: string, query: st
   })
 }
 
-/** `ros`-horizon schedule-strength rows keyed `TEAM|POS`. */
+/** The horizon the SOS column shows: `ros`, or `playoffs` once the file has no `ros` rows (from
+ * each league's playoff start `schedule_strength` writes only `playoffs` rows). */
+export function sosHorizon(rows: ScheduleStrengthRow[]): Horizon {
+  return rows.length > 0 && !rows.some((entry) => entry.horizon === 'ros') ? 'playoffs' : 'ros'
+}
+
+/** Rows of `sosHorizon(rows)` keyed `TEAM|POS`. */
 export function scheduleStrengthLookup(rows: ScheduleStrengthRow[]): Map<string, ScheduleStrengthRow> {
+  const horizon = sosHorizon(rows)
   const lookup = new Map<string, ScheduleStrengthRow>()
-  for (const entry of rows) if (entry.horizon === 'ros') lookup.set(`${entry.team}|${entry.position}`, entry)
+  for (const entry of rows) if (entry.horizon === horizon) lookup.set(`${entry.team}|${entry.position}`, entry)
   return lookup
 }
 

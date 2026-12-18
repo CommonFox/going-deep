@@ -4,7 +4,8 @@
  * the Mine / Free agent / Rostered tag.
  *
  * Reads `trade_value` (the newest file the manifest lists for the league), `schedule_strength` at
- * the same key when the manifest lists it (its `ros` horizon, joined on team and position; a dash
+ * the same key when the manifest lists it (its `ros` horizon, or `playoffs` once the file has no
+ * `ros` rows, named in the caption; joined on team and position; a dash
  * when absent), plus the same
  * `optimal_lineup`/`optimal_lineup_bench`/`waiver_rankings` exports Weekly Rankings tags from. The
  * platform toggle picks the league. Rank only: no verdict (roadmap #136). */
@@ -23,7 +24,7 @@ import { getRowKey } from '../lib/rowKey'
 import type { TradeValueRow } from '../lib/fixtures'
 import { ROSTER_TAG_LABELS, rosterTag, type Availability, type RosterTag } from '../lib/weeklyRankings'
 import {
-  ROS_POSITION_CHIPS, filterPlayers, latestAvailable, overallRanks, rosCsv, scheduleStrengthLookup, sosRank,
+  ROS_POSITION_CHIPS, filterPlayers, latestAvailable, overallRanks, rosCsv, scheduleStrengthLookup, sosHorizon, sosRank,
 } from '../lib/rosRankings'
 import type { ScheduleStrengthRow } from '../lib/scheduleStrength'
 import styles from './RosRankings.module.css'
@@ -36,6 +37,7 @@ type State =
       status: 'ready'
       rows: TradeValueRow[]
       sos: Map<string, ScheduleStrengthRow>
+      sosLabel: string
       mine: Set<string>
       waivers: Map<string, Availability>
       season: number
@@ -81,8 +83,9 @@ export function RosRankings() {
           ? await fetchExportFile<ScheduleStrengthRow[]>(tableFilePath('schedule_strength', key))
           : []
         const sos = scheduleStrengthLookup(sosRows)
+        const sosLabel = sosHorizon(sosRows) === 'playoffs' ? 'fantasy playoff weeks' : 'rest of season'
 
-        if (!cancelled) setState({ status: 'ready', rows, sos, mine, waivers, season: key.season, week: key.week })
+        if (!cancelled) setState({ status: 'ready', rows, sos, sosLabel, mine, waivers, season: key.season, week: key.week })
       } catch (error) {
         if (!cancelled) {
           setState({ status: 'error', message: error instanceof Error ? error.message : String(error) })
@@ -163,7 +166,7 @@ export function RosRankings() {
     return <ErrorState message={state.message} onRetry={() => setRetryToken((token) => token + 1)} />
   }
 
-  const { season, week } = state
+  const { season, week, sosLabel } = state
   if (rows.length === 0) return <EmptyState message={`No rest-of-season projections as of week ${week} yet.`} />
 
   const csv = () =>
@@ -181,7 +184,7 @@ export function RosRankings() {
     <div className={styles.page}>
       <h1>Rest-of-Season Rankings</h1>
       <p className="mono caption">
-        As of week {week} · {season} season · ranked on trade value: ROS points over the position's replacement level · SOS: rank of remaining opponents' points allowed, 1 = softest
+        As of week {week} · {season} season · ranked on trade value: ROS points over the position's replacement level · SOS: rank of {sosLabel} opponents' points allowed, 1 = softest
       </p>
 
       <div className={styles.controls}>

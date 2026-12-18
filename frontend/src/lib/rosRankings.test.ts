@@ -19,6 +19,8 @@
  * 7. A player's cell is the `ros`-horizon row for his team and position (playoffs rows and other
  *    teams/positions never match); the figure is that row's league rank, 1 = softest remaining
  *    schedule. No file (empty lookup) or no row for the pair -> an empty CSV cell.
+ * 8. From the fantasy playoffs on the file holds only `playoffs` rows; then the lookup uses them
+ *    (as the Schedule strength page does) and `sosHorizon` names the horizon shown.
  *
  * Latest file (`latestAvailable`):
  * 6. The newest (season, week) entry for the table and league; another league's or table's newer
@@ -26,7 +28,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { filterPlayers, latestAvailable, overallRanks, rosCsv, scheduleStrengthLookup } from './rosRankings'
+import { filterPlayers, latestAvailable, overallRanks, rosCsv, scheduleStrengthLookup, sosHorizon } from './rosRankings'
 import type { ScheduleStrengthRow } from './scheduleStrength'
 import type { TradeValueRow } from './fixtures'
 import type { Manifest } from './manifest'
@@ -139,5 +141,21 @@ describe('latestAvailable', () => {
   })
   it('is null when the league has none', () => {
     expect(latestAvailable(manifest, 'trade_value', 'yahoo')).toBeNull()
+  })
+})
+
+describe('schedule strength in the playoffs', () => {
+  const playoffsOnly = [sosRow('KC', 'QB', 'playoffs', 30), sosRow('KC', 'RB', 'playoffs', 4)]
+  it('falls back to playoffs rows when the file has no ros rows', () => {
+    expect(sosHorizon(playoffsOnly)).toBe('playoffs')
+    const lookup = scheduleStrengthLookup(playoffsOnly)
+    expect(lookup.get('KC|QB')?.rank).toBe(30)
+    expect(lookup.get('KC|RB')?.rank).toBe(4)
+  })
+  it('prefers ros rows when both exist, and reads ros for an empty file', () => {
+    const both = [sosRow('KC', 'QB', 'playoffs', 30), sosRow('KC', 'QB', 'ros', 7)]
+    expect(sosHorizon(both)).toBe('ros')
+    expect(scheduleStrengthLookup(both).get('KC|QB')?.rank).toBe(7)
+    expect(sosHorizon([])).toBe('ros')
   })
 })
