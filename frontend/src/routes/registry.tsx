@@ -1,0 +1,63 @@
+import type { ComponentType } from 'react'
+import type { NavSection, NavTool } from '../lib/navigation'
+import { Lineup } from './Lineup'
+import { Waiver } from './Waiver'
+import { ViewingGuide } from './ViewingGuide'
+import { WeeklyRankings } from './WeeklyRankings'
+import { KitchenSink } from './KitchenSink'
+
+export interface RegisteredTool extends NavTool {
+  component: ComponentType
+}
+
+/** The four hubs, in nav order. */
+export const SECTIONS: NavSection[] = [
+  { id: 'my-league', label: 'My league', path: '/my-league', blurb: 'Tools that work from your own rosters, both leagues.' },
+  { id: 'this-week', label: 'This week', path: '/this-week', blurb: 'Every player and game for the current week.' },
+  { id: 'rest-of-season', label: 'Rest of season', path: '/rest-of-season', blurb: 'Rankings and schedules looking past this week.' },
+  { id: 'stats', label: 'Stats', path: '/stats', blurb: 'Season numbers, usage and efficiency.' },
+]
+
+/** Adding a page: add one entry here. Its route, hub card, nav highlight and back link follow. */
+export const TOOLS: RegisteredTool[] = [
+  {
+    path: '/lineup',
+    title: 'Lineup',
+    description: 'The optimal starters for your team, with the bench ranked behind them.',
+    section: 'my-league',
+    weekly: true,
+    component: Lineup,
+  },
+  {
+    path: '/waiver',
+    title: 'Waiver',
+    description: 'Free agents ranked by what they add to your lineup.',
+    section: 'my-league',
+    weekly: true,
+    component: Waiver,
+  },
+  {
+    path: '/viewing-guide',
+    title: 'Viewing guide',
+    description: 'Which games to watch, grouped by kickoff window, with your starters in each.',
+    section: 'my-league',
+    weekly: true,
+    component: ViewingGuide,
+  },
+  {
+    path: '/weekly-rankings',
+    title: 'Weekly rankings',
+    description: 'Every player this week with game context, compare and CSV export.',
+    section: 'this-week',
+    weekly: true,
+    component: WeeklyRankings,
+  },
+  {
+    path: '/kitchen-sink',
+    title: 'Kitchen sink',
+    description: 'The design-system primitives.',
+    section: null,
+    weekly: false,
+    component: KitchenSink,
+  },
+]
