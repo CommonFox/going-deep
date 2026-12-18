@@ -4,6 +4,7 @@ import { Lineup } from './Lineup'
 import { Waiver } from './Waiver'
 import { ViewingGuide } from './ViewingGuide'
 import { WeeklyRankings } from './WeeklyRankings'
+import { RosRankings } from './RosRankings'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -51,6 +52,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: WeeklyRankings,
+  },
+  {
+    path: '/ros-rankings',
+    title: 'Rest-of-season rankings',
+    description: 'Every QB, RB, WR and TE ranked by value over replacement, with ROS points and CSV export.',
+    section: 'rest-of-season',
+    weekly: false,
+    component: RosRankings,
   },
   {
     path: '/kitchen-sink',
