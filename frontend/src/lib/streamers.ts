@@ -5,6 +5,7 @@
  * a zero), and a played week with no number makes the whole average unknown rather than quietly
  * averaging what is left. A zero is never invented for a missing number. */
 
+import type { Manifest } from './manifest'
 import { POSITION_CHIPS, ROSTER_TAG_LABELS, csvCell, type RosterTag } from './weeklyRankings'
 
 export const STREAMER_POSITIONS: readonly string[] = ['K', 'DST', 'P']
@@ -134,4 +135,15 @@ export function streamersCsv(
     ].map(csvCell).join(',')
   })
   return [header.join(','), ...lines].join('\n')
+}
+
+/** The newest as-of week the export holds streamer rows for. Not `current_week.json`'s week: that is
+ * derived from game dates, while the table is built for Sleeper's own current week, and the two can
+ * differ for a day or two around a Monday night game. The table's windows are relative to its own
+ * as-of week, so it is the one to label the page with. */
+export function latestStreamerWeek(manifest: Manifest, leagueKey: string, season: number): number | null {
+  const weeks = manifest.available
+    .filter((entry) => entry.table === 'streamer_projections' && entry.league_key === leagueKey && entry.season === season)
+    .map((entry) => entry.week)
+  return weeks.length === 0 ? null : Math.max(...weeks)
 }

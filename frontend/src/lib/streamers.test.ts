@@ -3,6 +3,7 @@ import {
   STREAMER_CHIPS,
   buildStreamers,
   filterStreamers,
+  latestStreamerWeek,
   playoffWeeks,
   streamersCsv,
   weekCell,
@@ -167,5 +168,22 @@ describe('streamersCsv', () => {
   it('drops the playoff column once no playoff weeks remain', () => {
     const built = buildStreamers(weeks({ 18: 5 }, { as_of_week: 18 }), 18)
     expect(streamersCsv(built, new Map(), 18).split('\n')[0]).not.toContain('Playoff')
+  })
+})
+
+describe('latestStreamerWeek', () => {
+  const entry = (league_key: string, week: number, table = 'streamer_projections') => ({
+    table, league_key, season: 2026, week,
+  })
+  it('is the newest as-of week built for that league, so the page still renders when the schedule-derived week is a week ahead of the table', () => {
+    const manifest = { built_at: '', schema_version: 1, available: [entry('sleeper', 4), entry('sleeper', 5), entry('espn', 9)] }
+    expect(latestStreamerWeek(manifest, 'sleeper', 2026)).toBe(5)
+  })
+  it('ignores other tables and other seasons', () => {
+    const manifest = {
+      built_at: '', schema_version: 1,
+      available: [entry('sleeper', 8, 'waiver_rankings'), { ...entry('sleeper', 12), season: 2025 }],
+    }
+    expect(latestStreamerWeek(manifest, 'sleeper', 2026)).toBeNull()
   })
 })

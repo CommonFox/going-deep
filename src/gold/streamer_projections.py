@@ -149,10 +149,10 @@ def build_streamer_projections() -> None:
             league_key=league_key, season=season, as_of_week=int(as_of_week),
         ))
 
-    table = pd.concat(frames, ignore_index=True)
-    con.execute("CREATE OR REPLACE TABLE streamer_projections AS SELECT * FROM table")
+    streamers = pd.concat(frames, ignore_index=True)
+    con.execute("CREATE OR REPLACE TABLE streamer_projections AS SELECT * FROM streamers")
     con.close()
-    console.table("streamer_projections", len(table))
+    console.table("streamer_projections", len(streamers))
 
 
 if __name__ == "__main__":
