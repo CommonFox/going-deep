@@ -8,6 +8,8 @@ const LAST_REGULAR_WEEK = 14
 const LAST_PLAYOFF_WEEK = 17
 
 export type PlayerInfo = { position: string; trade_value: number }
+/** `roster` and `limit` count the same players: with a skill-only roster, `limit` is the league's
+ * active limit minus the kickers, defenses and punters the team keeps. */
 export type Team = { roster: string[]; limit: number }
 export type SidePackage = { gives: string[]; drop: string | null; free_agent: string | null }
 

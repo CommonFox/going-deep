@@ -89,7 +89,9 @@ def evaluate_trade(
 ) -> dict[str, dict]:
     """Score `package` for each team in `teams` (`{"a": ..., "b": ...}`).
 
-    `teams[side]` is `{"roster": [player_id], "limit": int}`; `players[player_id]` is
+    `teams[side]` is `{"roster": [player_id], "limit": int}`, where `roster` and `limit` count the
+    same players: if the roster holds only active skill players, `limit` is the league's active limit
+    minus the kickers, defenses and punters the team keeps; `players[player_id]` is
     `{"position", "trade_value"}` and covers every rostered player and free agent named;
     `projections[player_id]` maps a week (as a string key, the shape JSON carries) to points, with
     a week absent when he cannot play it. `package[side]` is `{"gives": [player_id], "drop":

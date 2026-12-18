@@ -799,6 +799,174 @@
    }
   },
   {
+   "name": "flex and superflex together with tight ends: SUPERFLEX never re-seats the FLEX starter",
+   "slots": {
+    "QB": 1,
+    "RB": 1,
+    "WR": 1,
+    "TE": 1
+   },
+   "flex": 1,
+   "superflex": 1,
+   "weeks": [
+    14
+   ],
+   "players": {
+    "aq1": {
+     "position": "QB",
+     "trade_value": 60
+    },
+    "aq2": {
+     "position": "QB",
+     "trade_value": 20
+    },
+    "ar1": {
+     "position": "RB",
+     "trade_value": 50
+    },
+    "ar2": {
+     "position": "RB",
+     "trade_value": 40
+    },
+    "aw1": {
+     "position": "WR",
+     "trade_value": 30
+    },
+    "at1": {
+     "position": "TE",
+     "trade_value": 25
+    },
+    "at2": {
+     "position": "TE",
+     "trade_value": 5
+    },
+    "bq1": {
+     "position": "QB",
+     "trade_value": 55
+    },
+    "br1": {
+     "position": "RB",
+     "trade_value": 45
+    },
+    "bw1": {
+     "position": "WR",
+     "trade_value": 28
+    },
+    "bw2": {
+     "position": "WR",
+     "trade_value": 12
+    },
+    "bt1": {
+     "position": "TE",
+     "trade_value": 15
+    }
+   },
+   "projections": {
+    "aq1": {
+     "14": 20
+    },
+    "aq2": {
+     "14": 5
+    },
+    "ar1": {
+     "14": 15
+    },
+    "ar2": {
+     "14": 12
+    },
+    "aw1": {
+     "14": 10
+    },
+    "at1": {
+     "14": 9
+    },
+    "at2": {
+     "14": 6
+    },
+    "bq1": {
+     "14": 18
+    },
+    "br1": {
+     "14": 14
+    },
+    "bw1": {
+     "14": 11
+    },
+    "bw2": {
+     "14": 8
+    },
+    "bt1": {
+     "14": 7
+    }
+   },
+   "teams": {
+    "a": {
+     "roster": [
+      "aq1",
+      "aq2",
+      "ar1",
+      "ar2",
+      "aw1",
+      "at1",
+      "at2"
+     ],
+     "limit": 8
+    },
+    "b": {
+     "roster": [
+      "bq1",
+      "br1",
+      "bw1",
+      "bw2",
+      "bt1"
+     ],
+     "limit": 6
+    }
+   },
+   "package": {
+    "a": {
+     "gives": [
+      "at2"
+     ],
+     "drop": null,
+     "free_agent": null
+    },
+    "b": {
+     "gives": [
+      "bw2"
+     ],
+     "drop": null,
+     "free_agent": null
+    }
+   },
+   "expected": {
+    "a": {
+     "before": {
+      "14": 72
+     },
+     "after": {
+      "14": 74
+     },
+     "regular_change": 2,
+     "playoff_change": 0,
+     "trade_value_change": 7,
+     "dropped": []
+    },
+    "b": {
+     "before": {
+      "14": 58
+     },
+     "after": {
+      "14": 56
+     },
+     "regular_change": -2,
+     "playoff_change": 0,
+     "trade_value_change": -7,
+     "dropped": []
+    }
+   }
+  },
+  {
    "slots": {
     "RB": 1,
     "WR": 1
