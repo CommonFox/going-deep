@@ -18,10 +18,10 @@ import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
 import { copyText, downloadCsv as downloadCsvFile } from '../lib/csv'
+import { fetchRosterTagInputs } from '../lib/rankingShared'
 import { getRowKey } from '../lib/rowKey'
 import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
-import type { OptimalLineupRow, WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
-import type { BenchRow } from '../lib/lineupColumns'
+import type { WeeklyPlayerContextRow } from '../lib/fixtures'
 import {
   MAX_COMPARE,
   POSITION_CHIPS,
@@ -121,17 +121,10 @@ export function WeeklyRankings() {
             ? fetchExportFile<T[]>(tableFilePath(table, current))
             : Promise.resolve([])
 
-        const [rows, lineup, bench, waiverRows] = await Promise.all([
+        const [rows, { mine, waivers }] = await Promise.all([
           fetchIfAvailable<WeeklyPlayerContextRow>('weekly_player_context'),
-          fetchIfAvailable<OptimalLineupRow>('optimal_lineup'),
-          fetchIfAvailable<BenchRow>('optimal_lineup_bench'),
-          fetchIfAvailable<WaiverRankingRow>('waiver_rankings'),
+          fetchRosterTagInputs(manifest, current),
         ])
-
-        const mine = new Set<string>()
-        for (const entry of [...lineup, ...bench]) if (entry.player_id) mine.add(entry.player_id)
-        const waivers = new Map<string, Availability>()
-        for (const entry of waiverRows) if (entry.player_id) waivers.set(entry.player_id, entry.availability)
 
         if (!cancelled) {
           setState({ status: 'ready', rows, mine, waivers, season: current.season, week: current.week })

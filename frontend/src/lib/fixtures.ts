@@ -393,3 +393,24 @@ export const weeklyPlayerContextFixture: WeeklyPlayerContextRow[] = [
     weekly_position_tier: 2,
   },
 ]
+
+// Mirrors `trade_value` (src/gold/trade_value.py), exported whole by src/export/build.py.
+// QB/RB/WR/TE only. `ros_points`, `trade_value` and `position_rank` are null for an unprojected
+// player; `team`, `games_remaining` and `ros_points_per_game` are null where the team did not
+// resolve, and `ros_points_per_game` is also null when no games remain.
+export interface TradeValueRow {
+  league_key: string
+  season: number
+  week: number
+  player_id: string
+  player_name: string
+  position: string
+  team: string | null
+  ros_points: number | null
+  games_remaining: number | null
+  ros_points_per_game: number | null
+  position_rank: number | null
+  replacement_level_points: number | null
+  starters_at_position: number | null
+  trade_value: number | null
+}

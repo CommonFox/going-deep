@@ -11,8 +11,9 @@ Runs as the tail of `scripts/build_warehouse.sh`, after every gold table it read
 been rebuilt, so the export can never drift from the warehouse that produced it.
 
 Only exports the tables an existing page actually reads for its rendered data today — see #125's
-spike and #126's own scope rule. `my_roster`, `ros_points` and `weekly_projections` go in a
-follow-up once a page needs them, not preemptively. Two exceptions: `current_week.json` is not a
+spike and #126's own scope rule. `my_roster` and `weekly_projections` go in a follow-up once a page
+needs them, not preemptively. `ros_points` now reaches the SPA as columns of `trade_value`, which
+the Rest-of-Season Rankings page reads. Two exceptions: `current_week.json` is not a
 warehouse table, but a value the lineup-optimizer page (#128) needs and `schedules` alone can't
 give it without a live query — see `current_week.py`; and the trade-tool exports (`league_rosters`,
 `team_positional_strength`, `trade_inputs`, #113) are written ahead of the Trades page that will
@@ -70,6 +71,10 @@ _TABLE_SORT_BY = {
     # Stat Projections page: one row per player-week, `player_id` first like the other
     # player-shaped tables.
     "weekly_stat_projections": ["player_id", "player_name"],
+    # Rest-of-Season Rankings page; carries `ros_points` alongside `trade_value`. `player_id` is
+    # never null here (it comes from `ros_points`), `player_name` breaks no ties but keeps the
+    # shape the other player tables use.
+    "trade_value": ["player_id", "player_name"],
 }
 
 
