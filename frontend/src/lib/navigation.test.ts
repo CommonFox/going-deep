@@ -5,7 +5,7 @@
  * Grouping (`toolsInSection`, `groupBySection`):
  * 1. A section's tools come back in registry order, and only that section's.
  * 2. A tool with no section (Kitchen Sink) appears in no section's list and no group.
- * 3. A section with no tools yet (Rest of season, Stats) still appears in `groupBySection`, with
+ * 3. A section with no tools yet still appears in `groupBySection`, with
  *    an empty list — the nav and Home show every section before its pages exist.
  *
  * Active section (`activeSection`):
