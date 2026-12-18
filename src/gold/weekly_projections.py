@@ -153,7 +153,8 @@ def _scoring_arm(scoring: str, points_column: str) -> str:
     """
     return f"""
     SELECT
-        sleeper.player_id, sleeper.player_name, sleeper.position, sleeper.season, sleeper.week,
+        sleeper.player_id, sleeper.player_name, sleeper.position, sleeper.team,
+        sleeper.season, sleeper.week,
         '{scoring}' AS scoring, sleeper.{points_column} AS sleeper_points,
         espn.espn_points,
         fp.fantasypros_rank_ecr, fp.fantasypros_pos_rank
@@ -169,18 +170,49 @@ def _scoring_arm(scoring: str, points_column: str) -> str:
     """
 
 
-_BUILD_SQL = f"""
-CREATE OR REPLACE TABLE weekly_projections AS
-WITH identity AS (
+_IDENTITY_SQL = """
+board_identity AS (
     -- One row per Sleeper ID, even though draft_board holds one per (league_key x player): every
     -- league resolves the same player to the same sleeper_id (see sleeper_ids.py), so this is a
     -- dedup, not a choice between disagreeing sources.
     SELECT sleeper_id, ANY_VALUE(player_id) AS player_id, ANY_VALUE(player_name) AS player_name,
-           ANY_VALUE(position) AS position
+           ANY_VALUE(position) AS position, ANY_VALUE(team) AS team
     FROM draft_board
     WHERE sleeper_id IS NOT NULL
     GROUP BY sleeper_id
 ),
+-- A Sleeper ID the preseason board never mapped, through nflverse's crosswalk. Fantasy positions
+-- only, so the ~750 defensive players Sleeper projects stay out; `ids` spells kickers `PK` and
+-- punters `PN`, the board `K` and `P`. A player the board already carries under another Sleeper ID
+-- is left out, or one player would get a row for each ID Sleeper has projected him under.
+crosswalk_identity AS (
+    SELECT CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR) AS sleeper_id,
+           ARG_MAX(gsis_id, db_season) AS player_id, ARG_MAX(name, db_season) AS player_name,
+           ARG_MAX(CASE position WHEN 'PK' THEN 'K' WHEN 'PN' THEN 'P' ELSE position END, db_season)
+               AS position,
+           CAST(NULL AS VARCHAR) AS team
+    FROM ids
+    WHERE sleeper_id IS NOT NULL AND gsis_id IS NOT NULL
+      AND position IN ('QB', 'RB', 'WR', 'TE', 'PK', 'PN')
+      AND CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR)
+          NOT IN (SELECT sleeper_id FROM board_identity)
+      AND gsis_id NOT IN (SELECT player_id FROM board_identity)
+      AND CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR) IN (
+          SELECT sleeper_id FROM sleeper_projections
+          WHERE pts_ppr IS NOT NULL OR pts_half_ppr IS NOT NULL
+      )
+    GROUP BY CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR)
+),
+identity AS (
+    SELECT * FROM board_identity
+    UNION ALL
+    SELECT * FROM crosswalk_identity
+),
+"""
+
+_BUILD_SQL = f"""
+CREATE OR REPLACE TABLE weekly_projections AS
+WITH {_IDENTITY_SQL}
 current_week AS (
     SELECT week FROM sleeper_nfl_state
 ),
@@ -220,10 +252,13 @@ espn_resolved AS (
 sleeper AS (
     SELECT
         identity.player_id, identity.player_name, identity.position,
+        normalize_team(COALESCE(NULLIF(TRIM(s.team), ''), NULLIF(TRIM(sp.team), ''), identity.team))
+            AS team,
         CAST(s.season AS BIGINT) AS season, s.week, s.pts_ppr, s.pts_half_ppr,
         current_week.week AS current_week
     FROM sleeper_projections s
     JOIN identity ON identity.sleeper_id = s.sleeper_id
+    LEFT JOIN sleeper_players sp ON sp.player_id = s.sleeper_id
     CROSS JOIN current_week
 )
 SELECT
@@ -244,13 +279,53 @@ FROM (
 """
 
 
-def build_weekly_projections() -> None:
-    con = duckdb.connect(str(WAREHOUSE_PATH))
+def _build_sql() -> str:
+    return _BUILD_SQL
+
+
+def register_functions(con: duckdb.DuckDBPyConnection) -> None:
     con.create_function("to_merge_name", merge_name, ["VARCHAR"], "VARCHAR")
     con.create_function("normalize_team", normalize_team, ["VARCHAR"], "VARCHAR")
 
-    con.execute(_BUILD_SQL)
+
+_FANTASY_POSITIONS = ("QB", "RB", "WR", "TE", "K", "P", "DEF", "DST")
+
+
+def unresolved_projections(con: duckdb.DuckDBPyConnection):
+    """Sleeper ids with a points projection that neither the board nor the crosswalk resolved.
+
+    Fantasy positions only: Sleeper projects every defensive player too, and a note for each would
+    bury the few a lineup can actually miss.
+    """
+    return con.execute(
+        f"""
+        WITH {_IDENTITY_SQL.rstrip().rstrip(",")}
+        SELECT s.sleeper_id, ANY_VALUE(s.player_name) AS player_name,
+               ANY_VALUE(s.position) AS position, ANY_VALUE(s.team) AS team
+        FROM sleeper_projections s
+        WHERE (s.pts_ppr IS NOT NULL OR s.pts_half_ppr IS NOT NULL)
+          AND s.position IN {_FANTASY_POSITIONS}
+          AND s.sleeper_id NOT IN (SELECT sleeper_id FROM identity)
+        GROUP BY s.sleeper_id ORDER BY s.sleeper_id
+        """
+    ).df()
+
+
+def report_unresolved(con: duckdb.DuckDBPyConnection) -> None:
+    for row in unresolved_projections(con).itertuples():
+        console.note(
+            f"weekly_projections: no player for Sleeper id {row.sleeper_id} "
+            f"({row.player_name}, {row.position}, {row.team}) — dropped, so he has no weekly row"
+        )
+
+
+def build_weekly_projections() -> None:
+    con = duckdb.connect(str(WAREHOUSE_PATH))
+    register_functions(con)
+
+    con.execute(_build_sql())
     (count,) = con.execute("SELECT COUNT(*) FROM weekly_projections").fetchone()
+    report_unresolved(con)
 
     espn_total, espn_matched = con.execute("""
         SELECT

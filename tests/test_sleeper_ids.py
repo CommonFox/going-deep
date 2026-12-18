@@ -236,9 +236,27 @@ def test_drew_stevens_resolves_though_the_crosswalk_has_no_sleeper_id_for_him():
             {"player_id": "00-0041182", "player_name": "Drew Stevens", "position": "K"},
             {"player_id": "00-0041145", "player_name": "Dominic Zvada", "position": "K"},
             {"player_id": "00-0040899", "player_name": "Trey Smack", "position": "K"},
+            {"player_id": "00-0039229", "player_name": "Charlie Smyth", "position": "K"},
         ),
         crosswalk(),
         NO_DEFENSES,
     )
 
     assert resolved["sleeper_id"].tolist()[0] == "13968"
+
+
+def test_charlie_smyth_resolves_though_the_crosswalk_has_no_sleeper_id_for_him():
+    # Intent: GOD-54 part current-team, "Charlie Smyth (NO kicker) keeps a row". nflverse's `ids`
+    # lists him (00-0039229) with a null sleeper_id; Sleeper files him as 11653.
+    resolved = resolve_sleeper_ids(
+        board(
+            {"player_id": "00-0041182", "player_name": "Drew Stevens", "position": "K"},
+            {"player_id": "00-0041145", "player_name": "Dominic Zvada", "position": "K"},
+            {"player_id": "00-0040899", "player_name": "Trey Smack", "position": "K"},
+            {"player_id": "00-0039229", "player_name": "Charlie Smyth", "position": "K"},
+        ),
+        crosswalk(**{"00-0039229": None}),
+        NO_DEFENSES,
+    )
+
+    assert resolved["sleeper_id"].tolist()[3] == "11653"

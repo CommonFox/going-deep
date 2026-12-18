@@ -126,10 +126,12 @@ def build_streamer_projections() -> None:
         league_key = league["league_key"]
         scoring = _scoring_basis(league)
         players = con.execute(
-            "SELECT player_id, ANY_VALUE(player_name) AS player_name, position, "
-            "ANY_VALUE(team) AS team FROM draft_board "
-            "WHERE league_key = ? AND position IN ('K', 'DST', 'P') "
-            "GROUP BY player_id, position", [league_key],
+            "SELECT db.player_id, ANY_VALUE(db.player_name) AS player_name, db.position, "
+            "COALESCE(ANY_VALUE(wp.team), ANY_VALUE(db.team)) AS team FROM draft_board db "
+            "LEFT JOIN weekly_projections wp ON wp.player_id = db.player_id "
+            "AND wp.season = ? AND wp.week = ? "
+            "WHERE db.league_key = ? AND db.position IN ('K', 'DST', 'P') "
+            "GROUP BY db.player_id, db.position", [season, int(as_of_week), league_key],
         ).df()
         sleeper = con.execute(
             "SELECT player_id, week, sleeper_points FROM weekly_projections "

@@ -31,6 +31,10 @@ Full test list (see the PR body for the same list with rationale):
 12. A DST row (out of scope for `defense_vs_position`/`player_role_trend`/`weekly_outcome_rates`,
     all three scoped to skill positions) still gets its own `game_environment` context from its
     own team's game
+14. (GOD-54, current team) A player whose `weekly_projections.team` differs from the preseason
+    draft board's gets the new team's opponent, kickoff and implied total
+15. With no `weekly_projections.team` the row falls back to the draft board's team
+16. A team change adds no duplicate player-week row: one row per league per scoring basis
 """
 
 import duckdb
@@ -43,7 +47,7 @@ _WP_DEFAULTS = dict(
     player_id="P1", player_name="Player One", position="WR", season=2026, week=3,
     scoring="half_ppr", sleeper_points=10.0, espn_points=None,
     fantasypros_rank_ecr=None, fantasypros_pos_rank=None, num_sources=1,
-    points_gap=None, points_gap_pct=None,
+    points_gap=None, points_gap_pct=None, team=None,
 )
 _DB_DEFAULTS = dict(league_key="sleeper", player_id="P1", team="BAL", scoring="half_ppr")
 _LS_DEFAULTS = dict(league_key="sleeper", team_count=12)
@@ -83,6 +87,9 @@ def _rows(defaults: dict, *overrides: dict) -> list[dict]:
 def _table(con: duckdb.DuckDBPyConnection, name: str, columns: list[str], rows: list[dict]) -> None:
     data = {column: [row.get(column) for row in rows] for column in columns}
     df = pd.DataFrame(data, columns=columns)
+    # A team column with no value anywhere would be typed INTEGER; the warehouse's is text.
+    if "team" in df and df["team"].isna().all():
+        df["team"] = df["team"].astype("string")
     con.register("_src", df)
     con.execute(f"CREATE TABLE {name} AS SELECT * FROM _src")
     con.unregister("_src")
@@ -383,3 +390,64 @@ def test_kicker_rank_follows_the_number_the_lineup_ranks_on(model, expected):
     )
 
     assert {row["player_id"]: row["weekly_position_rank"] for row in _out(con)} == expected
+
+
+_NEW_TEAM_GAME = dict(
+    team="MIN", opponent="DET", kickoff="2026-12-20 13:00", implied_team_total=24.5,
+)
+
+
+# 14. Cousins-style move: the draft board still says ATL, Sleeper's week says MIN.
+def test_a_player_who_changed_teams_gets_the_new_teams_game():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {"team": "MIN"}),
+        draft_board=_rows(_DB_DEFAULTS, {"team": "ATL"}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(
+            _GE_DEFAULTS, {"team": "ATL", "opponent": "TB", "implied_team_total": 17.0},
+            _NEW_TEAM_GAME,
+        ),
+    )
+
+    (row,) = _out(con)
+
+    assert row["team"] == "MIN"
+    assert row["game_opponent"] == "DET"
+    assert row["game_kickoff"] == "2026-12-20 13:00"
+    assert row["game_implied_team_total"] == 24.5
+
+
+# 15.
+def test_with_no_weekly_team_the_row_falls_back_to_the_draft_board_team():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {"team": None}),
+        draft_board=_rows(_DB_DEFAULTS, {"team": "BAL"}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(_GE_DEFAULTS, {}),
+    )
+
+    (row,) = _out(con)
+
+    assert row["team"] == "BAL"
+    assert row["game_opponent"] == "CLE"
+
+
+# 16.
+def test_a_team_change_adds_no_duplicate_player_week_rows():
+    con = _con(
+        weekly_projections=_rows(
+            _WP_DEFAULTS,
+            {"scoring": "half_ppr", "team": "MIN"}, {"scoring": "ppr", "team": "MIN"},
+        ),
+        draft_board=_rows(
+            _DB_DEFAULTS, {"team": "ATL"}, {"league_key": "espn", "scoring": "ppr", "team": "ATL"},
+        ),
+        league_settings=_rows(_LS_DEFAULTS, {}, {"league_key": "espn"}),
+        game_environment=_rows(_GE_DEFAULTS, {"team": "ATL"}, _NEW_TEAM_GAME),
+    )
+
+    out = _out(con)
+
+    assert [(r["league_key"], r["player_id"], r["week"]) for r in out] == [
+        ("espn", "P1", 3), ("sleeper", "P1", 3),
+    ]
