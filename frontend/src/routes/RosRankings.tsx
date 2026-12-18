@@ -13,12 +13,11 @@ import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
+import { fetchManifest } from '../lib/manifest'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { copyText, downloadCsv, fetchRosterTagInputs } from '../lib/rankingShared'
 import { getRowKey } from '../lib/rowKey'
-import type { OptimalLineupRow, TradeValueRow, WaiverRankingRow } from '../lib/fixtures'
-import type { BenchRow } from '../lib/lineupColumns'
+import type { TradeValueRow } from '../lib/fixtures'
 import { ROSTER_TAG_LABELS, rosterTag, type Availability, type RosterTag } from '../lib/weeklyRankings'
 import { ROS_POSITION_CHIPS, filterPlayers, latestAvailable, overallRanks, rosCsv } from '../lib/rosRankings'
 import styles from './RosRankings.module.css'
@@ -59,28 +58,13 @@ export function RosRankings() {
     async function load() {
       setState({ status: 'loading' })
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
+        const manifest = await fetchManifest()
         const key = latestAvailable(manifest, 'trade_value', leagueKey)
         if (!key) throw new Error(`no rest-of-season values published for league "${leagueKey}"`)
         const rows = await fetchExportFile<TradeValueRow[]>(tableFilePath('trade_value', key))
-
-        // The roster tag reads the schedule's current week, which can be a later week than
-        // trade_value's; with no file for it the tag degrades to "Rostered"/unknown, not an error.
-        const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
-        const fetchIfAvailable = <T,>(table: string): Promise<T[]> =>
-          current && isAvailable(manifest, table, current)
-            ? fetchExportFile<T[]>(tableFilePath(table, current))
-            : Promise.resolve([])
-        const [lineup, bench, waiverRows] = await Promise.all([
-          fetchIfAvailable<OptimalLineupRow>('optimal_lineup'),
-          fetchIfAvailable<BenchRow>('optimal_lineup_bench'),
-          fetchIfAvailable<WaiverRankingRow>('waiver_rankings'),
-        ])
-
-        const mine = new Set<string>()
-        for (const entry of [...lineup, ...bench]) if (entry.player_id) mine.add(entry.player_id)
-        const waivers = new Map<string, Availability>()
-        for (const entry of waiverRows) if (entry.player_id) waivers.set(entry.player_id, entry.availability)
+        // Tag files are read at trade_value's own week: waiver_rankings is built at that week, so
+        // reading the schedule's current week instead would tag every free agent as rostered.
+        const { mine, waivers } = await fetchRosterTagInputs(manifest, key)
 
         if (!cancelled) setState({ status: 'ready', rows, mine, waivers, season: key.season, week: key.week })
       } catch (error) {
@@ -162,24 +146,8 @@ export function RosRankings() {
       tags,
     )
 
-  async function copyCsv() {
-    try {
-      await navigator.clipboard.writeText(csv())
-      setCopyStatus(`Copied ${filtered.length} rows`)
-    } catch {
-      setCopyStatus('Copy failed — use Download CSV')
-    }
-  }
-
-  function downloadCsv() {
-    const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `ros-rankings-${leagueKey}-${season}-w${week}.csv`
-    link.click()
-    // Revoking right after click() cancels the download in some browsers.
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
+  const copyCsv = async () => setCopyStatus(await copyText(csv(), filtered.length))
+  const download = () => downloadCsv(csv(), `ros-rankings-${leagueKey}-${season}-w${week}.csv`)
 
   return (
     <div className={styles.page}>
@@ -214,7 +182,7 @@ export function RosRankings() {
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.button} onClick={copyCsv}>Copy</button>
-          <button type="button" className={styles.button} onClick={downloadCsv}>Download CSV</button>
+          <button type="button" className={styles.button} onClick={download}>Download CSV</button>
           <span className={`mono ${styles.status}`} role="status">{copyStatus}</span>
         </div>
       </div>

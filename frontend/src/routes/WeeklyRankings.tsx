@@ -17,10 +17,10 @@ import { ErrorState } from '../components/ErrorState/ErrorState'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { copyText, downloadCsv, fetchRosterTagInputs } from '../lib/rankingShared'
 import { getRowKey } from '../lib/rowKey'
 import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
-import type { OptimalLineupRow, WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
-import type { BenchRow } from '../lib/lineupColumns'
+import type { WeeklyPlayerContextRow } from '../lib/fixtures'
 import {
   MAX_COMPARE,
   POSITION_CHIPS,
@@ -120,17 +120,10 @@ export function WeeklyRankings() {
             ? fetchExportFile<T[]>(tableFilePath(table, current))
             : Promise.resolve([])
 
-        const [rows, lineup, bench, waiverRows] = await Promise.all([
+        const [rows, { mine, waivers }] = await Promise.all([
           fetchIfAvailable<WeeklyPlayerContextRow>('weekly_player_context'),
-          fetchIfAvailable<OptimalLineupRow>('optimal_lineup'),
-          fetchIfAvailable<BenchRow>('optimal_lineup_bench'),
-          fetchIfAvailable<WaiverRankingRow>('waiver_rankings'),
+          fetchRosterTagInputs(manifest, current),
         ])
-
-        const mine = new Set<string>()
-        for (const entry of [...lineup, ...bench]) if (entry.player_id) mine.add(entry.player_id)
-        const waivers = new Map<string, Availability>()
-        for (const entry of waiverRows) if (entry.player_id) waivers.set(entry.player_id, entry.availability)
 
         if (!cancelled) {
           setState({ status: 'ready', rows, mine, waivers, season: current.season, week: current.week })
@@ -259,24 +252,8 @@ export function WeeklyRankings() {
 
   const csv = () => rankingsCsv(filtered.slice().sort((a, b) => (ranks.get(a.player_id) ?? Infinity) - (ranks.get(b.player_id) ?? Infinity)), ranks, tags)
 
-  async function copyCsv() {
-    try {
-      await navigator.clipboard.writeText(csv())
-      setCopyStatus(`Copied ${filtered.length} rows`)
-    } catch {
-      setCopyStatus('Copy failed — use Download CSV')
-    }
-  }
-
-  function downloadCsv() {
-    const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `weekly-rankings-${leagueKey}-${season}-w${week}.csv`
-    link.click()
-    // Revoking right after click() cancels the download in some browsers.
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
+  const copyCsv = async () => setCopyStatus(await copyText(csv(), filtered.length))
+  const download = () => downloadCsv(csv(), `weekly-rankings-${leagueKey}-${season}-w${week}.csv`)
 
   return (
     <div className={styles.page}>
@@ -380,7 +357,7 @@ export function WeeklyRankings() {
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.button} onClick={copyCsv}>Copy</button>
-          <button type="button" className={styles.button} onClick={downloadCsv}>Download CSV</button>
+          <button type="button" className={styles.button} onClick={download}>Download CSV</button>
           <span className={`mono ${styles.status}`} role="status">{copyStatus}</span>
         </div>
       </div>

@@ -124,16 +124,48 @@ def test_unprojected_player_has_null_value_and_moves_nothing():
     assert got.loc["r1", "trade_value"] == pytest.approx(40.0)
 
 
-# games_remaining: games a team plays after the as-of week, through week 17 (the last fantasy
-# week), one `game_environment`-shaped row per team per game; a bye is simply no row.
-def test_games_remaining_counts_weeks_after_as_of_through_17_and_skips_byes():
+# games_remaining: the team's games after the last week `ros_points` has already netted out,
+# through week 18 (ros_points projects a 17-game season, which runs to NFL week 18); one
+# `game_environment`-shaped row per team per game, a bye is simply no row. This replaces an
+# earlier test that stopped at week 17 and started after the as-of week, which undercounted by
+# the as-of week's unplayed game and by week 18 and divided ros_points by too few games.
+def test_games_remaining_counts_weeks_after_last_scored_through_18_and_skips_byes():
     games = pd.DataFrame({
         "team": ["KC", "KC", "KC", "KC", "DEN", "DEN", "KC"],
-        "week": [1, 2, 3, 17, 2, 4, 18],
+        "week": [1, 2, 3, 18, 2, 4, 19],
     })
 
-    got = games_remaining(games, week=2)
+    got = games_remaining(games, scored_through=2)
 
-    assert got["KC"] == 2   # week 3 and week 17; week 18 is past the fantasy season
+    assert got["KC"] == 2   # week 3 and week 18; week 19 is a playoff game
     assert got["DEN"] == 1  # week 4
     assert got.get("NYJ", 0) == 0
+
+
+# At the as-of week itself nothing has been played yet: its game still counts as remaining.
+def test_game_of_the_unplayed_as_of_week_still_counts():
+    games = pd.DataFrame({"team": ["KC", "KC"], "week": [4, 5]})
+
+    assert games_remaining(games, scored_through=3)["KC"] == 2
+
+
+# A player whose team did not resolve has no game count (null), not zero games.
+def test_unresolved_team_has_null_games_and_per_game():
+    pool = pd.concat([_POOL, _ros([("r9", "Rb Nine", "RB", 90.0, None)])], ignore_index=True)
+
+    got = _by_id(trade_value_frame(pool, _LEAGUE))
+
+    assert pd.isna(got.loc["r9", "ros_points_per_game"])
+    assert got.loc["r9", "trade_value"] == pytest.approx(-90.0)
+
+
+# A league with no projected players (a season mismatch at the rollover) keeps its rows with null
+# values instead of raising, so the rest of the build and export still run.
+def test_league_with_no_projections_gets_null_values_not_an_error():
+    pool = _ros([("r1", "Rb One", "RB", None, 10)])
+
+    got = _by_id(trade_value_frame(pool, _LEAGUE))
+
+    assert pd.isna(got.loc["r1", "trade_value"])
+    assert pd.isna(got.loc["r1", "position_rank"])
+    assert len(trade_value_frame(_ros([]), _LEAGUE)) == 0

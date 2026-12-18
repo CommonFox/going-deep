@@ -405,7 +405,7 @@ export interface TradeValueRow {
   position: string
   team: string | null
   ros_points: number | null
-  games_remaining: number
+  games_remaining: number | null
   ros_points_per_game: number | null
   position_rank: number | null
   replacement_level_points: number | null
