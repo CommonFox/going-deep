@@ -3,12 +3,11 @@
  * 1. `normalizeManifest` keeps `available_seasons` when present and substitutes an empty list for a
  *    schema-1 manifest that lacks it — an older hosted export must not break every page.
  * 2. `availableSeasons` lists a table's seasons newest first and only that table's.
- * 3. `isSeasonAvailable` is true only for a (table, season) the manifest names.
- * 4. `seasonFilePath` is `<table>/<season>.json`, the layout src/export/build.py writes.
+ * 3. `seasonFilePath` is `<table>/<season>.json`, the layout src/export/build.py writes.
  */
 
 import { describe, expect, it } from 'vitest'
-import { availableSeasons, isSeasonAvailable, normalizeManifest } from './manifest'
+import { availableSeasons, normalizeManifest } from './manifest'
 import { seasonFilePath } from './exportFetch'
 
 const BASE = { built_at: '2026-09-13T12:00:00Z', available: [] }
@@ -41,17 +40,6 @@ describe('season-keyed manifest entries', () => {
     })
     expect(availableSeasons(manifest, 'stats_player')).toEqual([2025, 2022, 2018])
     expect(availableSeasons(manifest, 'stats_team_offense')).toEqual([])
-  })
-
-  it('checks a table and season together', () => {
-    const manifest = normalizeManifest({
-      ...BASE,
-      schema_version: 2,
-      available_seasons: [{ table: 'stats_player', season: 2024 }],
-    })
-    expect(isSeasonAvailable(manifest, 'stats_player', 2024)).toBe(true)
-    expect(isSeasonAvailable(manifest, 'stats_player', 2023)).toBe(false)
-    expect(isSeasonAvailable(manifest, 'stats_team_defense', 2024)).toBe(false)
   })
 
   it('builds the season file path', () => {

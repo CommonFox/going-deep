@@ -140,7 +140,7 @@ def player_season_frame(
     bio = bio.rename(columns={"college_name": "college"})
     out = out.merge(bio, on="player_id", how="left")
     september_first = pd.to_datetime(out["season"].astype(int).astype(str) + "-09-01")
-    out["age"] = ((september_first - pd.to_datetime(out["birth_date"])).dt.days / 365.25).round(1)
+    out["age"] = ((september_first - pd.to_datetime(out["birth_date"], errors="coerce")).dt.days / 365.25).round(1)
     out["experience"] = out["season"] - out["rookie_season"]
 
     out["qualifies"] = [

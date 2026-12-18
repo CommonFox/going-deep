@@ -5,7 +5,7 @@ through `src.query.q()` (never `duckdb.connect()` directly — the file-lock rea
 documents applies here exactly as it does to a notebook, and matters more inside a build script,
 where taking a write-blocking lock would be actively bad) and writes the JSON files the SPA reads
 statically. Everything else in this package (`shape.py`, `manifest.py`, `current_week.py`,
-`trade_inputs.py`) is pure — a frame or a list of keys in, a JSON-ready structure out.
+`trade_inputs.py`, `stats.py`) is pure — a frame or a list of keys in, a JSON-ready structure out.
 
 Runs as the tail of `scripts/build_warehouse.sh`, after every gold table it reads from has already
 been rebuilt, so the export can never drift from the warehouse that produced it.
@@ -177,17 +177,32 @@ def _stats_files() -> list[tuple[str, int, list[dict]]]:
     )
     pfr = q(
         f"""
+        -- A traded player has a 2TM/3TM total row beside his per-team rows. Rates (pressure %,
+        -- YAC per attempt) cannot be combined across rows, so the total row is the one used;
+        -- a player with a single team has just that row.
         WITH rec AS (
-            SELECT pfr_id, season, MAX("drop") AS pfr_drops, MAX(brk_tkl) AS pfr_rec_broken_tackles
-            FROM pfr_advstats_rec GROUP BY pfr_id, season
+            SELECT pfr_id, season, "drop" AS pfr_drops, brk_tkl AS pfr_rec_broken_tackles
+            FROM pfr_advstats_rec
+            QUALIFY ROW_NUMBER() OVER (
+                PARTITION BY pfr_id, season
+                ORDER BY CASE WHEN regexp_matches(tm, '^[0-9]TM$') THEN 0 ELSE 1 END, tm
+            ) = 1
         ), rush AS (
-            SELECT pfr_id, season, MAX(brk_tkl) AS pfr_rush_broken_tackles,
-                   MAX(yac_att) AS pfr_rush_yac_per_att
-            FROM pfr_advstats_rush GROUP BY pfr_id, season
+            SELECT pfr_id, season, brk_tkl AS pfr_rush_broken_tackles,
+                   yac_att AS pfr_rush_yac_per_att
+            FROM pfr_advstats_rush
+            QUALIFY ROW_NUMBER() OVER (
+                PARTITION BY pfr_id, season
+                ORDER BY CASE WHEN regexp_matches(tm, '^[0-9]TM$') THEN 0 ELSE 1 END, tm
+            ) = 1
         ), pass AS (
-            SELECT pfr_id, season, MAX(pressure_pct) AS pfr_pressure_pct,
-                   MAX(bad_throw_pct) AS pfr_bad_throw_pct
-            FROM pfr_advstats_pass GROUP BY pfr_id, season
+            SELECT pfr_id, season, pressure_pct AS pfr_pressure_pct,
+                   bad_throw_pct AS pfr_bad_throw_pct
+            FROM pfr_advstats_pass
+            QUALIFY ROW_NUMBER() OVER (
+                PARTITION BY pfr_id, season
+                ORDER BY CASE WHEN regexp_matches(team, '^[0-9]TM$') THEN 0 ELSE 1 END, team
+            ) = 1
         ), keys AS (
             SELECT pfr_id, season FROM rec UNION SELECT pfr_id, season FROM rush
             UNION SELECT pfr_id, season FROM pass
