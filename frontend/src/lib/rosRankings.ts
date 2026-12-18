@@ -7,7 +7,8 @@
 
 import type { TradeValueRow } from './fixtures'
 import type { AvailableEntry, Manifest } from './manifest'
-import { csvCell, rankByScore } from './rankingShared'
+import { csvCell } from './csv'
+import { rankByScore } from './rankingShared'
 import { FLEX_POSITIONS, ROSTER_TAG_LABELS, type RosterTag } from './weeklyRankings'
 
 // `trade_value` holds only the positions `ros_points` does, so no K/DST/P chips.

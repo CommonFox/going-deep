@@ -6,6 +6,7 @@ import { ViewingGuide } from './ViewingGuide'
 import { WeeklyRankings } from './WeeklyRankings'
 import { ScheduleStrength } from './ScheduleStrength'
 import { StatProjections } from './StatProjections'
+import { RosRankings } from './RosRankings'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -69,6 +70,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: StatProjections,
+  },
+  {
+    path: '/ros-rankings',
+    title: 'Rest-of-season rankings',
+    description: 'Every QB, RB, WR and TE ranked by value over replacement, with ROS points and CSV export.',
+    section: 'rest-of-season',
+    weekly: false,
+    component: RosRankings,
   },
   {
     path: '/kitchen-sink',
