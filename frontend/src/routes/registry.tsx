@@ -4,6 +4,7 @@ import { Lineup } from './Lineup'
 import { Waiver } from './Waiver'
 import { ViewingGuide } from './ViewingGuide'
 import { WeeklyRankings } from './WeeklyRankings'
+import { Streamers } from './Streamers'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -51,6 +52,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: WeeklyRankings,
+  },
+  {
+    path: '/streamers',
+    title: 'Streamers',
+    description: 'Kickers, defenses and punters for the next three weeks, with averages and roster tags.',
+    section: 'this-week',
+    weekly: true,
+    component: Streamers,
   },
   {
     path: '/kitchen-sink',

@@ -183,7 +183,7 @@ export const ROSTER_TAG_LABELS: Record<RosterTag, string> = {
   rostered: 'Rostered',
 }
 
-function csvCell(value: string | number | null | undefined): string {
+export function csvCell(value: string | number | null | undefined): string {
   if (value == null) return ''
   const text = String(value)
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
