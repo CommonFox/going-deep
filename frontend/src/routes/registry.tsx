@@ -4,6 +4,7 @@ import { Lineup } from './Lineup'
 import { Waiver } from './Waiver'
 import { ViewingGuide } from './ViewingGuide'
 import { WeeklyRankings } from './WeeklyRankings'
+import { ScheduleStrength } from './ScheduleStrength'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -51,6 +52,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: WeeklyRankings,
+  },
+  {
+    path: '/schedule-strength',
+    title: 'Schedule strength',
+    description: 'How much each team\'s remaining opponents have allowed every position, rest of season and playoffs.',
+    section: 'rest-of-season',
+    weekly: true,
+    component: ScheduleStrength,
   },
   {
     path: '/kitchen-sink',

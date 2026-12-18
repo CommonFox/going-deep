@@ -1,0 +1,73 @@
+.page {
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) * 3) calc(var(--space) * 5);
+  margin: calc(var(--space) * 3) 0;
+}
+
+.toggle {
+  display: flex;
+  gap: calc(var(--space) * 1.5);
+}
+
+.toggleButton {
+  background: var(--bg-muted);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: calc(var(--space) * 1.5) calc(var(--space) * 3);
+  cursor: pointer;
+}
+
+.toggleButton[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.swatch {
+  width: calc(var(--space) * 24);
+  height: calc(var(--space) * 2);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(to right, var(--good), transparent 50%, var(--bad));
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+/* Tint is a mix of the design system's own good/bad tokens over the row, so both themes keep
+   their own contrast; strength comes from the rank (see cellTint). */
+.cell {
+  display: inline-block;
+  min-width: calc(var(--space) * 16);
+  padding: calc(var(--space) * 1) calc(var(--space) * 2);
+  border-radius: var(--radius-sm);
+}
+
+.cell[data-tone='good'] {
+  background: color-mix(in srgb, var(--good) calc(var(--strength) * 45%), transparent);
+}
+
+.cell[data-tone='bad'] {
+  background: color-mix(in srgb, var(--bad) calc(var(--strength) * 45%), transparent);
+}
+
+.rank {
+  margin-right: calc(var(--space) * 2);
+  color: var(--ink-muted);
+}

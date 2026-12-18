@@ -64,6 +64,9 @@ _TABLE_SORT_BY = {
     # `team_id` first so a team's rows sit together, which is how the Trades page reads them.
     "league_rosters": ["team_id", "platform_player_id"],
     "team_positional_strength": ["team_id", "position"],
+    # Schedule strength: one file per (league, season, as-of week); the grid is teams by positions,
+    # so team first keeps a team's cells together and `horizon` keeps its two views adjacent.
+    "schedule_strength": ["team", "position", "horizon"],
 }
 
 
