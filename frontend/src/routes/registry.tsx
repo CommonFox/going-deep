@@ -92,7 +92,7 @@ export const TOOLS: RegisteredTool[] = [
   {
     path: '/trades',
     title: 'Trade calculator',
-    description: 'Put players on both sides of a trade and see what it does to each lineup, regular season and playoffs.',
+    description: 'Put players on both sides of a trade and see what it does to each lineup, or browse suggested trades and trade targets.',
     section: 'rest-of-season',
     weekly: true,
     component: Trades,

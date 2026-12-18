@@ -12,7 +12,7 @@
  * and nothing here says who won (roadmap #136). */
 
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useLeague } from '../state/LeagueContext'
 import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { StatTile } from '../components/StatTile/StatTile'
@@ -29,6 +29,8 @@ import {
   parseTrade, playerLine, signed, slotsFromLineup, strengthChips, teamsOf, tradeSearch, weeklyChanges,
   type LeagueRosterRow, type TeamStrengthRow, type TradeInputsFile, type TradePlayerRow, type TradeSelection,
 } from '../lib/trades'
+import { initialSuggestionsState, type PlayerFacts, type SuggestionsFile, type SuggestionsState } from '../lib/tradeSuggestions'
+import { TradeSuggestions } from './TradeSuggestions'
 import styles from './Trades.module.css'
 
 interface Loaded {
@@ -38,6 +40,7 @@ interface Loaded {
   values: Map<string, TradeValueRow>
   context: Map<string, WeeklyPlayerContextRow>
   lineup: { slots: Record<string, number>; flex: number; superflex: number }
+  suggestions: SuggestionsFile | null
 }
 
 type State =
@@ -57,7 +60,9 @@ async function load(manifest: ReturnType<typeof useLeague>['manifest'], leagueKe
   const valueKey = latest('trade_value')
   const contextKey = latest('weekly_player_context')
   const lineupKey = latest('optimal_lineup')
-  const [file, leagueRows, strength, values, context, lineup] = await Promise.all([
+  const suggestionsKey = latest('trade_suggestions')
+  const [suggestions, file, leagueRows, strength, values, context, lineup] = await Promise.all([
+    suggestionsKey ? fetchExportFile<SuggestionsFile>(tableFilePath('trade_suggestions', suggestionsKey)) : null,
     fetchExportFile<TradeInputsFile>(tableFilePath('trade_inputs', key)),
     fetchIfAvailable<LeagueRosterRow>('league_rosters'),
     fetchIfAvailable<TeamStrengthRow>('team_positional_strength'),
@@ -65,7 +70,6 @@ async function load(manifest: ReturnType<typeof useLeague>['manifest'], leagueKe
     contextKey ? fetchIfAvailable<WeeklyPlayerContextRow>('weekly_player_context', contextKey) : [],
     lineupKey ? fetchIfAvailable<OptimalLineupRow>('optimal_lineup', lineupKey) : [],
   ])
-  if (file.weeks.length === 0) return { status: 'empty', message: 'No weeks are left this season.' }
   if (leagueRows.length === 0) return { status: 'empty', message: `No league rosters for ${leagueKey} yet.` }
   if (lineup.length === 0) return { status: 'empty', message: `No lineup slots for ${leagueKey} yet.` }
   return {
@@ -77,6 +81,7 @@ async function load(manifest: ReturnType<typeof useLeague>['manifest'], leagueKe
       values: new Map(values.map((row) => [row.player_id, row])),
       context: new Map(context.map((row) => [row.player_id, row])),
       lineup: slotsFromLineup(lineup),
+      suggestions,
     },
   }
 }
@@ -116,6 +121,8 @@ export function Trades() {
     return () => { cancelled = true }
   }, [manifest, leagueKey, retryToken])
 
+  const [suggestionsState, setSuggestionsState] = useState<SuggestionsState>(initialSuggestionsState)
+  const tab = search.get('tab') === 'suggested' ? 'suggested' : search.get('tab') === 'targets' ? 'targets' : 'calculator'
   const selection = useMemo(() => parseTrade(search.toString()), [search])
   const update = (patch: Partial<TradeSelection>) =>
     setSearch(tradeSearch({ ...selection, ...patch }).slice(1), { replace: true })
@@ -123,13 +130,66 @@ export function Trades() {
   if (state.status === 'loading') return <LoadingState label="Loading the trade calculator…" />
   if (state.status === 'empty') return <EmptyState message={state.message} />
   if (state.status === 'error') return <ErrorState message={state.message} onRetry={() => setRetryToken((n) => n + 1)} />
+  const { data } = state
   return (
-    <Calculator
-      data={state.data}
-      selection={selection}
-      update={update}
-      week={week}
-      setWeek={setWeek}
+    <div className={styles.page}>
+      <nav className={styles.tabs} aria-label="Trade tools">
+        {[
+          { id: 'calculator', label: 'Calculator', to: '/trades' },
+          { id: 'suggested', label: 'Suggested trades', to: '/trades?tab=suggested' },
+          { id: 'targets', label: 'Targets', to: '/trades?tab=targets' },
+        ].map((entry) => (
+          <Link
+            key={entry.id}
+            to={entry.to}
+            className={`mono ${styles.button} ${styles.tab}`}
+            aria-current={tab === entry.id ? 'page' : undefined}
+          >
+            {entry.label}
+          </Link>
+        ))}
+      </nav>
+      {tab === 'calculator' && data.file.weeks.length === 0 ? (
+        <EmptyState message="No weeks are left this season." />
+      ) : tab === 'calculator' ? (
+        <Calculator data={data} selection={selection} update={update} week={week} setWeek={setWeek} />
+      ) : data.suggestions ? (
+        <SuggestionsTab data={data} tab={tab} state={suggestionsState} setState={setSuggestionsState} />
+      ) : (
+        <EmptyState message={`No trade suggestions for ${leagueKey} yet.`} />
+      )}
+    </div>
+  )
+}
+
+function SuggestionsTab({ data, tab, state, setState }: {
+  data: Loaded
+  tab: 'suggested' | 'targets'
+  state: SuggestionsState
+  setState: (state: SuggestionsState) => void
+}) {
+  const { file, leagueRows, values, suggestions } = data
+  const players = useMemo(() => new Map<string, PlayerFacts>(
+    file.players.filter((p) => p.player_id).map((p) => [
+      p.player_id as string,
+      { name: p.player_name, position: p.position, trade_value: values.get(p.player_id as string)?.trade_value ?? null },
+    ]),
+  ), [file, values])
+  const nflTeams = useMemo(() => new Map([...values].map(([id, row]) => [id, row.team])), [values])
+  const mine = teamsOf(leagueRows).find((team) => team.is_mine)
+  const myIds = file.players
+    .filter((p) => mine && p.team_id === mine.team_id && p.status === 'active' && p.player_id)
+    .map((p) => p.player_id as string)
+  return (
+    <TradeSuggestions
+      tab={tab}
+      file={suggestions as SuggestionsFile}
+      weeksLeft={file.weeks.length}
+      players={players}
+      nflTeams={nflTeams}
+      myIds={myIds}
+      state={state}
+      setState={setState}
     />
   )
 }
@@ -190,7 +250,7 @@ function Calculator({ data, selection, update, week, setWeek }: {
   const shownWeek = week !== null && file.weeks.includes(week) ? week : file.weeks[0]
 
   return (
-    <div className={styles.page}>
+    <div>
       <h1>Trade calculator</h1>
       <p className="mono caption" role="status">{deadline.text}</p>
       <p className="mono caption">
