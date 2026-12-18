@@ -5,6 +5,7 @@ import {
   filterStreamers,
   latestStreamerWeek,
   playoffWeeks,
+  shownWeeks,
   streamersCsv,
   weekCell,
   type StreamerProjectionRow,
@@ -185,5 +186,29 @@ describe('latestStreamerWeek', () => {
       available: [entry('sleeper', 8, 'waiver_rankings'), { ...entry('sleeper', 12), season: 2025 }],
     }
     expect(latestStreamerWeek(manifest, 'sleeper', 2026)).toBeNull()
+  })
+})
+
+describe('the window near the end of the season', () => {
+  it('stops at week 17 instead of showing weeks 18 and 19', () => {
+    expect(shownWeeks(5)).toEqual([5, 6, 7])
+    expect(shownWeeks(16)).toEqual([16, 17])
+    expect(shownWeeks(17)).toEqual([17])
+    expect(shownWeeks(18)).toEqual([])
+  })
+
+  it('averages only the weeks that exist, so as-of week 16 still has an average', () => {
+    const rows = weeks({ 16: 6, 17: 10 }, { as_of_week: 16 })
+    const [player] = buildStreamers(rows, 16)
+    expect(player.cells.map((c) => c.week)).toEqual([16, 17])
+    expect(player.average).toBe(8)
+    expect(player.playoffAverage).toBe(8)
+  })
+
+  it('writes a CSV header with only the weeks that exist', () => {
+    const built = buildStreamers(weeks({ 16: 6, 17: 10 }, { as_of_week: 16 }), 16)
+    expect(streamersCsv(built, new Map(), 16).split('\n')[0]).toBe(
+      'Player,Team,Pos,Week 16,Week 17,Average (weeks 16-17),Playoff average (weeks 16-17),In-house (week 16),Roster',
+    )
   })
 })

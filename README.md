@@ -453,8 +453,10 @@ network access of their own.
   so #114 can promote an input later as a change to a consumer rather than a rebuild of this table.
 - `src/gold/streamer_projections.py` — builds `streamer_projections` for the Streamers page: one row
   per (league, season, as-of week, kicker/defense/punter, target week) from the as-of week through
-  week 17. Carries Sleeper's weekly number in the league's scoring and, on the as-of week only,
-  `kicker_punter_weekly`'s in-house number in its own column, never blended. A bye is flagged with no
+  week 17. Carries Sleeper's weekly number (the bucket closest to the league's scoring, picked by
+  reception value, so kickers and defenses are Sleeper's own default points, not the league's K/DST
+  table) and, on the as-of week only, `kicker_punter_weekly`'s in-house number, which is in the
+  league's own scoring, in a separate column, never blended. A bye is flagged with no
   points; a week Sleeper publishes no number for (often a punter's) is null, never zero.
 - `src/gold/sleeper_ids.py` / `src/gold/espn_ids.py` — not tables: `resolve_sleeper_ids`/the ESPN
   counterpart, each resolving every `draft_board` row to the player identifier a live draft pick will

@@ -18,6 +18,8 @@ stale) against fixture data — the place to eyeball a theme or component change
 
 `/lineup` is the real lineup optimizer (#128). `/waiver` is the real waiver board (#129).
 `/weekly-rankings` ranks every player projected this week, with a game strip and a compare rail.
+`/streamers` lists kickers, defenses and punters for this week and the next two (through week 17), with
+an average, a playoff-weeks average, and the in-house kicker/punter projection beside Sleeper's.
 
 Navigation is four section hubs (`/my-league`, `/this-week`, `/rest-of-season`, `/stats`). To add a page,
 add one entry to `TOOLS` in `src/routes/registry.tsx`: its route, hub card, nav highlight and back link
