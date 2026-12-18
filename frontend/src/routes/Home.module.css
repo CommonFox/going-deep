@@ -1,0 +1,12 @@
+.section {
+  margin-top: calc(var(--space) * 8);
+}
+
+.sectionLink {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sectionLink:hover {
+  color: var(--accent);
+}

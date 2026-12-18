@@ -6,11 +6,8 @@ import { fetchManifest, type Manifest } from './lib/manifest'
 import { LoadingState } from './components/LoadingState/LoadingState'
 import { ErrorState } from './components/ErrorState/ErrorState'
 import { Home } from './routes/Home'
-import { Lineup } from './routes/Lineup'
-import { Waiver } from './routes/Waiver'
-import { WeeklyRankings } from './routes/WeeklyRankings'
-import { ViewingGuide } from './routes/ViewingGuide'
-import { KitchenSink } from './routes/KitchenSink'
+import { Hub } from './routes/Hub'
+import { SECTIONS, TOOLS } from './routes/registry'
 
 type ManifestState =
   | { status: 'loading' }
@@ -52,11 +49,12 @@ export function App() {
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/" element={<Home />} />
-            <Route path="/lineup" element={<Lineup />} />
-            <Route path="/waiver" element={<Waiver />} />
-            <Route path="/weekly-rankings" element={<WeeklyRankings />} />
-            <Route path="/viewing-guide" element={<ViewingGuide />} />
-            <Route path="/kitchen-sink" element={<KitchenSink />} />
+            {SECTIONS.map((section) => (
+              <Route key={section.id} path={section.path} element={<Hub section={section} />} />
+            ))}
+            {TOOLS.map((tool) => (
+              <Route key={tool.path} path={tool.path} element={<tool.component />} />
+            ))}
           </Route>
         </Routes>
       </BrowserRouter>

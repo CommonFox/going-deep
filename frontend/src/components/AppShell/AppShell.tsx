@@ -1,4 +1,7 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { BackLink } from '../BackLink/BackLink'
+import { activeSection } from '../../lib/navigation'
+import { SECTIONS, TOOLS } from '../../routes/registry'
 import { FreshnessBanner } from '../FreshnessBanner/FreshnessBanner'
 import { useLeague } from '../../state/LeagueContext'
 import { platformLabel } from '../../lib/platform'
@@ -9,6 +12,7 @@ import styles from './AppShell.module.css'
  * dropdown with this toggle once it turned out no route read the week axis at all. */
 export function AppShell() {
   const { leagueKeys, leagueKey, setLeagueKey } = useLeague()
+  const active = activeSection(SECTIONS, TOOLS, useLocation().pathname)
 
   return (
     <div className={styles.shell}>
@@ -17,36 +21,15 @@ export function AppShell() {
           <NavLink to="/" className={styles.brand}>
             going deep
           </NavLink>
-          <NavLink
-            to="/lineup"
-            className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-          >
-            Lineup
-          </NavLink>
-          <NavLink
-            to="/waiver"
-            className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-          >
-            Waiver
-          </NavLink>
-          <NavLink
-            to="/weekly-rankings"
-            className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-          >
-            Weekly Rankings
-          </NavLink>
-          <NavLink
-            to="/viewing-guide"
-            className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-          >
-            Viewing Guide
-          </NavLink>
-          <NavLink
-            to="/kitchen-sink"
-            className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-          >
-            Kitchen Sink
-          </NavLink>
+          {SECTIONS.map((section) => (
+            <NavLink
+              key={section.id}
+              to={section.path}
+              className={`${styles.link} ${section.id === active ? styles.active : ''}`}
+            >
+              {section.label}
+            </NavLink>
+          ))}
         </nav>
         <div className={`mono ${styles.toggle}`} role="group" aria-label="Platform">
           {leagueKeys.map((key) => (
@@ -66,6 +49,7 @@ export function AppShell() {
         <FreshnessBanner />
       </div>
       <main className={styles.main}>
+        <BackLink />
         <Outlet />
       </main>
     </div>
