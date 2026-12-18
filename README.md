@@ -539,6 +539,14 @@ network access of their own.
   week override (`GOING_DEEP_AS_OF_WEEK` or `--as-of-week`) for checking in the offseason. The
   export also writes `trade_inputs` per (league, season, week): every rostered skill player's and
   free agent's weekly projection for each remaining week, plus roster limits and trade deadline.
+- `src/gold/trade_suggestions.py` — builds `trade_suggestions` (trade finder, #113): for my team
+  against each opponent, every 1-for-1, 2-for-1, 1-for-2 and 2-for-2 package of active skill
+  players is scored with `trade_eval`'s lineup fill over every remaining week (as-of week from
+  `league_rosters`). A package is kept when my lineup change is above zero and marked `both_gain`
+  when the opponent's is too; both-gain ranks by the smaller change and best-for-me by mine. A
+  package whose extra player changes neither lineup collapses into the smaller one. The scan's time
+  and counts print on every build; the export writes the top packages per opponent and list as
+  `trade_suggestions`, cut to the gzip payload budget. Whether an opponent would accept is out of scope.
 
 ## Front end (`frontend/`)
 

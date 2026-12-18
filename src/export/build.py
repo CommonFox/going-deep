@@ -5,7 +5,8 @@ through `src.query.q()` (never `duckdb.connect()` directly — the file-lock rea
 documents applies here exactly as it does to a notebook, and matters more inside a build script,
 where taking a write-blocking lock would be actively bad) and writes the JSON files the SPA reads
 statically. Everything else in this package (`shape.py`, `manifest.py`, `current_week.py`,
-`trade_inputs.py`) is pure — a frame or a list of keys in, a JSON-ready structure out.
+`trade_inputs.py`, `trade_suggestions.py`) is pure — a frame or a list of keys in, a JSON-ready
+structure out.
 
 Runs as the tail of `scripts/build_warehouse.sh`, after every gold table it reads from has already
 been rebuilt, so the export can never drift from the warehouse that produced it.
@@ -16,7 +17,7 @@ needs them, not preemptively. `ros_points` now reaches the SPA as columns of `tr
 the Rest-of-Season Rankings page reads. Two exceptions: `current_week.json` is not a
 warehouse table, but a value the lineup-optimizer page (#128) needs and `schedules` alone can't
 give it without a live query — see `current_week.py`; and the trade-tool exports (`league_rosters`,
-`team_positional_strength`, `trade_inputs`, #113) are written ahead of the Trades page that will
+`team_positional_strength`, `trade_inputs`, `trade_suggestions`, #113) are written ahead of the Trades page that will
 read them, because the trade epic's plan builds the data first.
 """
 
@@ -31,6 +32,7 @@ from src.export.shape import partition_by_key, to_json_rows
 from src.export.trade_inputs import (
     check_budget, espn_limits, sleeper_limits, trade_inputs_payload,
 )
+from src.export.trade_suggestions import render, trade_suggestions_payload
 from src.gold.draft_board import _scoring_basis
 from src.query import q
 
@@ -134,6 +136,18 @@ def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
     return files
 
 
+def _trade_suggestions_files() -> list[tuple[Path, str, dict]]:
+    """One `trade_suggestions` payload per (league, season, week) the gold table carries, each
+    cut to the deepest list its gzipped size allows (see `src/export/trade_suggestions.py`)."""
+    frame = q("SELECT * FROM trade_suggestions")
+    files = []
+    for (league_key, season, week), group in partition_by_key(frame, _KEY_COLUMNS).items():
+        payload = trade_suggestions_payload(league_key, int(season), int(week), group)
+        path = EXPORT_PATH / "trade_suggestions" / league_key / f"{int(season)}-{int(week)}.json"
+        files.append((path, league_key, payload))
+    return files
+
+
 def _current_week_entries(today: str) -> list[dict]:
     """One `{league_key, season, week}` entry per league in `league_settings`, `week` resolved by
     `resolve_current_week` against that league's own season. UTC rather than local time, matching
@@ -190,6 +204,21 @@ def build_export() -> None:
         })
         trade_rows += len(payload["players"])
     console.table("trade_inputs", trade_rows, detail=f"across {len(trade_files)} files")
+
+    suggestion_packages = 0
+    suggestion_files = _trade_suggestions_files()
+    for path, league_key, payload in suggestion_files:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(render(payload))
+        console.archived(path, len(payload["opponents"]))
+        available.append({
+            "table": "trade_suggestions", "league_key": league_key,
+            "season": payload["season"], "week": payload["week"],
+        })
+        suggestion_packages += sum(len(o["best_for_me"]) for o in payload["opponents"])
+    console.table(
+        "trade_suggestions", suggestion_packages, detail=f"across {len(suggestion_files)} files",
+    )
 
     manifest = build_manifest(
         available, SCHEMA_VERSION, datetime.now(UTC).isoformat(timespec="seconds"),
