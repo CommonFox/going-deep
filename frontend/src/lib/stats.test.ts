@@ -35,6 +35,7 @@ import {
   TEAM_OFFENSE_COLUMNS,
   filterPlayerRows,
   formatStat,
+  heatValues,
   statsSeasons,
   teamDefenseColumns,
   type PlayerStatRow,
@@ -154,5 +155,36 @@ describe('statsSeasons', () => {
     expect(FIRST_STATS_SEASON).toBe(2018)
     expect(statsSeasons([2017, 2025, 2018, 2022])).toEqual([2025, 2022, 2018])
     expect(statsSeasons([])).toEqual([])
+  })
+})
+
+describe('heatValues', () => {
+  // Bug: on Passing/All with Qualifying only, non-passers' zero INT set the scale, so every
+  // quarterback's INT read as bad (e.g. 3 interceptions in 17 games shaded red).
+  const rows = [
+    player({ player_id: 'a', position: 'QB', attempts: 580, ints: 3 }),
+    player({ player_id: 'b', position: 'QB', attempts: 500, ints: 12 }),
+    player({ player_id: 'c', position: 'WR', attempts: 0, ints: 0 }),
+  ]
+  const passingInts = PLAYER_COLUMNS.passing.find((c) => c.key === 'ints')!
+
+  it('leaves out rows with no pass attempts from the passing scale', () => {
+    expect(heatValues(rows, passingInts)).toEqual([3, 12, null])
+  })
+
+  it('keeps zeros for rows that did have volume', () => {
+    expect(heatValues([player({ attempts: 30, ints: 0 })], passingInts)).toEqual([0])
+  })
+
+  it('applies carries to Rushing and targets to Receiving', () => {
+    const rush = PLAYER_COLUMNS.rushing.find((c) => c.key === 'rush_fumbles_lost')!
+    const rec = PLAYER_COLUMNS.receiving.find((c) => c.key === 'drops')!
+    expect(heatValues([player({ carries: 0, rush_fumbles_lost: 0 })], rush)).toEqual([null])
+    expect(heatValues([player({ targets: 0, drops: 0 })], rec)).toEqual([null])
+  })
+
+  it('does not filter Fantasy columns', () => {
+    const f = PLAYER_COLUMNS.fantasy.find((c) => c.better)!
+    expect(heatValues([player({ [f.key]: 0 })], f)).toEqual([0])
   })
 })

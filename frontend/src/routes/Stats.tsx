@@ -26,6 +26,7 @@ import {
   TEAM_OFFENSE_COLUMNS,
   filterPlayerRows,
   formatStat,
+  heatValues,
   statsSeasons,
   teamDefenseColumns,
   type PlayerStatRow,
@@ -109,7 +110,7 @@ export function Stats() {
   const tints = useMemo(() => {
     const byColumn = new Map<string, Map<AnyRow, Tint | null>>()
     for (const column of statColumns) {
-      const values = visible.map((row) => (typeof row[column.key] === 'number' ? (row[column.key] as number) : null))
+      const values = heatValues(visible, column)
       const columnTints = heatTints(values, column.better)
       byColumn.set(column.key, new Map(visible.map((row, i) => [row, columnTints[i]])))
     }

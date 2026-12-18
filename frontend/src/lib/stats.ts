@@ -15,6 +15,9 @@ export interface StatColumn {
   format: StatFormat
   /** Which end of the column is good, for the heat map; null for descriptive columns. */
   better: Better | null
+  /** Column whose zero (or null) marks a row with no volume in this stat family; such rows are
+   * left out of the column's heat-map scale, since their zeros are absence, not performance. */
+  volumeKey?: string
 }
 
 export type ScoringBasis = 'std' | 'half' | 'ppr'
@@ -64,7 +67,7 @@ export const PLAYER_SUBTABS = [
 ] as const
 export type PlayerSubtab = (typeof PLAYER_SUBTABS)[number]['id']
 
-export const PLAYER_COLUMNS: Record<PlayerSubtab, StatColumn[]> = {
+const PLAYER_COLUMNS_BASE: Record<PlayerSubtab, StatColumn[]> = {
   fantasy: [
     ...IDENTITY,
     col('games', 'G', 'int', null),
@@ -169,6 +172,26 @@ export const PLAYER_COLUMNS: Record<PlayerSubtab, StatColumn[]> = {
     col('draft_pick', 'Pick', 'int', null),
     col('experience', 'Yrs exp', 'int', null),
   ],
+}
+
+const withVolume = (columns: StatColumn[], volumeKey: string): StatColumn[] =>
+  columns.map((c) => (c.better ? { ...c, volumeKey } : c))
+
+export const PLAYER_COLUMNS: Record<PlayerSubtab, StatColumn[]> = {
+  ...PLAYER_COLUMNS_BASE,
+  receiving: withVolume(PLAYER_COLUMNS_BASE.receiving, 'targets'),
+  rushing: withVolume(PLAYER_COLUMNS_BASE.rushing, 'carries'),
+  passing: withVolume(PLAYER_COLUMNS_BASE.passing, 'attempts'),
+}
+
+/** The values a column's heat map scores, one per row: null where the row had no volume. */
+export function heatValues(rows: Record<string, unknown>[], column: StatColumn): (number | null)[] {
+  return rows.map((row) => {
+    const value = row[column.key]
+    if (typeof value !== 'number') return null
+    if (column.volumeKey && !row[column.volumeKey]) return null
+    return value
+  })
 }
 
 /** What each player sub-tab sorts by on arrival: its headline volume or rate column. */
