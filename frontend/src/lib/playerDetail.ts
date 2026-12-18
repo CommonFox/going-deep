@@ -1,6 +1,7 @@
 /** `weekly_player_context` (src/gold/weekly_player_context.py), shaped into the four
  * `DetailSection`s #161 asks for — Projections, Matchup & environment, Role trend, Outcome rates —
- * for the `DetailPanel` on the Lineup page's starter and bench rows.
+ * for the `DetailPanel` on the Lineup page's starter and bench rows and, through
+ * `buildCompareSections`, the Weekly Rankings compare rail.
  *
  * Every field is built through one of the formatters below rather than inline, so the `== null`
  * check (never truthiness — a real `0` share or a `false` `is_starter` is data, not a miss) and the
@@ -70,7 +71,7 @@ function bool(value: boolean | null | undefined, label: string): DetailField {
 // `game_environment.py`'s five fixed buckets for `gamescript_lean`. A value outside this set (there
 // isn't one today, but the CASE that produces it lives in a different module) passes through as-is
 // rather than disappearing, so a future bucket shows up as its own raw name instead of going blank.
-const GAMESCRIPT_LABELS: Record<string, string> = {
+export const GAMESCRIPT_LABELS: Record<string, string> = {
   big_favorite: 'Big favorite',
   favorite: 'Favorite',
   pick_em: "Pick 'em",
@@ -292,4 +293,54 @@ export function defaultSelectedBenchId(
   )
   if (closeCall) return closeCall.bench_player_id
   return bench.find((row) => row.player_id)?.player_id ?? null
+}
+
+// The fields `buildDetailSections` tones, and which direction favors a player. This is a hand
+// copy of its `toned()` calls: a field toned there must be added here too, or the compare rail
+// silently never tags it.
+const COMPARE_FIELDS: [keyof WeeklyPlayerContextRow, ToneDirection][] = [
+  ['game_implied_team_total', 'higher'],
+  ['dvp_vs_league_avg_zscore', 'higher'],
+  ['role_snap_share', 'higher'],
+  ['role_snap_share_delta', 'higher'],
+  ['role_target_share', 'higher'],
+  ['role_target_share_delta', 'higher'],
+  ['role_air_yards_share', 'higher'],
+  ['role_air_yards_share_delta', 'higher'],
+  ['role_wopr', 'higher'],
+  ['role_wopr_delta', 'higher'],
+  ['role_carries_share', 'higher'],
+  ['role_carries_share_delta', 'higher'],
+  ['role_depth_rank', 'lower'],
+]
+
+/** One panel's sections for a player in a compare rail of up to four: `buildDetailSections`
+ * takes a single opponent, so the others are collapsed into one synthetic row holding, per toned
+ * field, the best value any of them has. A player is then tagged good only when strictly ahead of
+ * every other checked player — a tie for best tags nobody, and a field every other player is
+ * missing is left untagged, since there is nothing to beat. */
+export function buildCompareSections(
+  row: WeeklyPlayerContextRow,
+  checked: WeeklyPlayerContextRow[],
+): DetailSection[] {
+  const others = checked.filter((other) => other.player_id !== row.player_id)
+  if (others.length === 0) return retitled(buildDetailSections(row))
+
+  const bestOfOthers: Record<string, number | null> = {}
+  for (const [key, direction] of COMPARE_FIELDS) {
+    const values = others
+      .map((other) => other[key])
+      .filter((value): value is number => typeof value === 'number')
+    bestOfOthers[key] =
+      values.length === 0 ? null : direction === 'higher' ? Math.max(...values) : Math.min(...values)
+  }
+  return retitled(buildDetailSections(row, { ...row, ...bestOfOthers }))
+}
+
+// 'Matchup' is reserved vocabulary (CONTEXT.md): the compare rail calls that section 'Game'.
+// Lineup's own panel keeps the older title.
+function retitled(sections: DetailSection[]): DetailSection[] {
+  return sections.map((section) =>
+    section.title === 'Matchup & environment' ? { ...section, title: 'Game' } : section,
+  )
 }

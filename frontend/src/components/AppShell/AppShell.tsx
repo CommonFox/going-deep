@@ -30,6 +30,12 @@ export function AppShell() {
             Waiver
           </NavLink>
           <NavLink
+            to="/weekly-rankings"
+            className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
+          >
+            Weekly Rankings
+          </NavLink>
+          <NavLink
             to="/viewing-guide"
             className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
           >
