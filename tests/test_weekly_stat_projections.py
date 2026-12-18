@@ -133,11 +133,12 @@ def test_opponent_uses_the_same_team_codes_as_team():
     assert row["opponent"] == "LA"
 
 
-# 9. A player who changed teams: the row's team and the implied total follow draft_board's current
-#    team (the source Weekly Rankings uses), not the team Sleeper's projection row names.
+# 9. The row's team and implied total come from draft_board's team (the season's most common
+#    roster team, the same source Weekly Rankings uses), not the team Sleeper's projection row
+#    names, which for a mid-season trade can differ in either direction.
 def test_team_and_implied_total_follow_draft_board_team():
-    stale = ("4943", "2026", 1, "OLD", "NE") + DARNOLD_LINE[5:]
-    con = _con([("sleeper", *DARNOLD[1:])], [stale], [(2026, 1, "SEA", 23.25), (2026, 1, "OLD", 10.0)])
+    sleeper_team = ("4943", "2026", 1, "OLD", "NE") + DARNOLD_LINE[5:]
+    con = _con([("sleeper", *DARNOLD[1:])], [sleeper_team], [(2026, 1, "SEA", 23.25), (2026, 1, "OLD", 10.0)])
 
     [row] = _rows(con)
 
