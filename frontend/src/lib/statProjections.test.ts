@@ -9,6 +9,9 @@
  *
  * Teams (`teamOptions`): 5. sorted, distinct, nulls dropped.
  *
+ * Order (`orderStatRows`): 9. team implied total descending, teammates (equal totals) by name, null
+ * totals last, input untouched — the order the table opens in and the CSV is written in.
+ *
  * CSV (`statProjectionsCsv`):
  * 6. Header row, then one line per given row in the given order, columns in the page's order.
  * 7. A name with a comma or quote is quoted and escaped; null cells are empty, never "null".
@@ -18,6 +21,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   filterStatRows,
+  orderStatRows,
   statProjectionsCsv,
   teamOptions,
   type StatProjectionRow,
@@ -90,5 +94,19 @@ describe('statProjectionsCsv', () => {
     const csv = statProjectionsCsv([row({ player_name: 'Odell "OBJ" Beckham, Jr.', team: null })])
     expect(csv.split('\n')[1].startsWith('"Odell ""OBJ"" Beckham, Jr.",QB,,NE,')).toBe(true)
     expect(csv).not.toContain('null')
+  })
+})
+
+describe('orderStatRows', () => {
+  it('orders by implied total descending, then name, nulls last, without mutating', () => {
+    const input = [
+      row({ player_id: '1', player_name: 'Zed', team: 'SEA', implied_team_total: 20 }),
+      row({ player_id: '2', player_name: 'Amy', team: 'NE', implied_team_total: null }),
+      row({ player_id: '3', player_name: 'Bob', team: 'SEA', implied_team_total: 20 }),
+      row({ player_id: '4', player_name: 'Cal', team: 'ATL', implied_team_total: 27 }),
+    ]
+    const copy = [...input]
+    expect(orderStatRows(input).map((r) => r.player_name)).toEqual(['Cal', 'Bob', 'Zed', 'Amy'])
+    expect(input).toEqual(copy)
   })
 })

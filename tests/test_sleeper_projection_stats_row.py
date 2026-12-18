@@ -1,5 +1,5 @@
-"""Mapping one Sleeper weekly-projection API row into its stat-line warehouse row (stat projections
-page, part of GOD-9's plan).
+"""Mapping one Sleeper weekly-projection API row into its stat-line warehouse row (for the Stat Projections
+page).
 
 `load_projections` used to keep only the `pts_*` buckets and `rec`; the archive's `stats` object
 holds the whole projected stat line. The stat line goes to its own table so `sleeper_projections`

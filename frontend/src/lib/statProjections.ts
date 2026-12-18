@@ -1,3 +1,5 @@
+import { csvCell } from './csv'
+
 /** Pure logic behind `/stat-projections`: filtering and CSV over `weekly_stat_projections` rows. */
 
 export interface StatProjectionRow {
@@ -51,10 +53,14 @@ export function teamOptions(rows: StatProjectionRow[]): string[] {
   return [...new Set(rows.map((row) => row.team).filter((team): team is string => team != null))].sort()
 }
 
-function csvCell(value: string | number | null | undefined): string {
-  if (value == null) return ''
-  const text = String(value)
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+/** The order the table opens in and the CSV is written in: teams with the biggest implied total
+ * first, teammates (who share one total) alphabetically, no line last. */
+export function orderStatRows(rows: StatProjectionRow[]): StatProjectionRow[] {
+  return [...rows].sort(
+    (a, b) =>
+      (b.implied_team_total ?? -Infinity) - (a.implied_team_total ?? -Infinity)
+      || a.player_name.localeCompare(b.player_name),
+  )
 }
 
 export function statProjectionsCsv(rows: StatProjectionRow[]): string {

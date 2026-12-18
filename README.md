@@ -456,7 +456,7 @@ network access of their own.
 - `src/gold/weekly_stat_projections.py` — builds `weekly_stat_projections`: one row per (league, season,
   week, QB/RB/WR/TE) with Sleeper's projected passing, rushing and receiving line and the team's implied
   total, for the Stat Projections page. The line comes from `sleeper_projection_stats`, which
-  `sleeper.load_projections` now also rebuilds from the archived snapshots (no new fetch) beside the
+  `sleeper.load_projections` also rebuilds from the archived snapshots (no new fetch) beside the
   unchanged `sleeper_projections`. A stat Sleeper omits for a player is null, not 0.
 - `src/gold/weekly_player_context.py` — builds `weekly_player_context` (#124): one row per (league,
   season, week, player), joining `weekly_projections`, `game_environment`, `defense_vs_position`,

@@ -325,6 +325,10 @@ def load_projections(season: int) -> None:
     `weekly_projections.py`, `consensus.py` and everything else already reading that name keeps
     working unchanged. The full history — including revisions to a future week's projection — lives
     alongside it, in `sleeper_projections_snapshots`.
+
+    The same snapshots also build `sleeper_projection_stats` (each week's latest) and
+    `sleeper_projection_stats_snapshots`: the projected stat line, kept apart so the columns of
+    `sleeper_projections` never change for its readers.
     """
     paths = snapshots.existing_snapshots(RAW_DIR, f"projections_{season}", "json")
     if not paths:

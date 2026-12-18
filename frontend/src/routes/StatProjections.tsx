@@ -15,10 +15,12 @@ import { ErrorState } from '../components/ErrorState/ErrorState'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { copyText, downloadCsv as downloadCsvFile } from '../lib/csv'
 import { getRowKey } from '../lib/rowKey'
 import {
   STAT_POSITION_CHIPS,
   filterStatRows,
+  orderStatRows,
   statProjectionsCsv,
   teamOptions,
   type StatProjectionRow,
@@ -28,7 +30,7 @@ import styles from './StatProjections.module.css'
 type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; rows: StatProjectionRow[]; season: number; week: number; available: boolean }
+  | { status: 'ready'; rows: StatProjectionRow[]; season: number; week: number }
 
 const NO_ROWS: StatProjectionRow[] = []
 
@@ -92,7 +94,7 @@ export function StatProjections() {
         const rows = available
           ? await fetchExportFile<StatProjectionRow[]>(tableFilePath('weekly_stat_projections', current))
           : []
-        if (!cancelled) setState({ status: 'ready', rows, season: current.season, week: current.week, available })
+        if (!cancelled) setState({ status: 'ready', rows, season: current.season, week: current.week })
       } catch (error) {
         if (!cancelled) {
           setState({ status: 'error', message: error instanceof Error ? error.message : String(error) })
@@ -106,7 +108,8 @@ export function StatProjections() {
     }
   }, [leagueKey, retryToken])
 
-  const rows = state.status === 'ready' ? state.rows : NO_ROWS
+  // Ordered once here so the table (stable sort on implied total) and the CSV agree on ties.
+  const rows = useMemo(() => (state.status === 'ready' ? orderStatRows(state.rows) : NO_ROWS), [state])
   const teams = useMemo(() => teamOptions(rows), [rows])
   const filtered = useMemo(() => filterStatRows(rows, { position, team, query }), [rows, position, team, query])
 
@@ -120,32 +123,14 @@ export function StatProjections() {
     return <EmptyState message={`No stat projections for week ${week} yet.`} />
   }
 
-  // The same order the table opens in, so a copied or downloaded file matches the first screen.
-  const csv = () =>
-    statProjectionsCsv(
-      filtered.slice().sort(
-        (a, b) => (b.implied_team_total ?? -Infinity) - (a.implied_team_total ?? -Infinity)
-          || a.player_name.localeCompare(b.player_name),
-      ),
-    )
+  const csv = () => statProjectionsCsv(orderStatRows(filtered))
 
   async function copyCsv() {
-    try {
-      await navigator.clipboard.writeText(csv())
-      setCopyStatus(`Copied ${filtered.length} rows`)
-    } catch {
-      setCopyStatus('Copy failed — use Download CSV')
-    }
+    setCopyStatus(await copyText(csv(), filtered.length))
   }
 
   function downloadCsv() {
-    const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `stat-projections-${leagueKey}-${season}-w${week}.csv`
-    link.click()
-    // Revoking right after click() cancels the download in some browsers.
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadCsvFile(csv(), `stat-projections-${leagueKey}-${season}-w${week}.csv`)
   }
 
   return (

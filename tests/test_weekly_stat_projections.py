@@ -9,10 +9,12 @@ import duckdb
 import pandas as pd
 
 from src.gold.weekly_stat_projections import _BUILD_SQL
+from src.silver.teams import normalize_team
 
 
 def _con(draft_board, stats, environment) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
+    con.create_function("normalize_team", normalize_team, ["VARCHAR"], "VARCHAR")
     con.execute("""
         CREATE TABLE draft_board (league_key VARCHAR, player_id VARCHAR, player_name VARCHAR,
                                   position VARCHAR, team VARCHAR, sleeper_id VARCHAR)
@@ -118,3 +120,14 @@ def test_implied_total_is_matched_on_week():
     [row] = _rows(con)
 
     assert row["implied_team_total"] == 23.25
+
+
+# 8. Sleeper spells the Rams LAR while draft_board (and so Team and the implied-total join) says
+#    LA: the opponent column uses the same code, so a Rams opponent reads LA beside a Rams team.
+def test_opponent_uses_the_same_team_codes_as_team():
+    rams_opponent = ("4943", "2026", 1, "SEA", "LAR") + DARNOLD_LINE[5:]
+    con = _con([("sleeper", *DARNOLD[1:])], [rams_opponent], [])
+
+    [row] = _rows(con)
+
+    assert row["opponent"] == "LA"

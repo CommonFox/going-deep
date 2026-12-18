@@ -15,9 +15,9 @@ one number:
 - **`sleeper_points`** — Sleeper's own weekly projection, the primary points number. Sleeper hands
   back std/half-PPR/PPR side by side (see `sleeper.load_projections`), not one canonical number, so
   this is Sleeper's *canned* bucket closest to a league's scoring rather than any given league's
-  exact per-yard/per-TD coefficients — an approximation, since Sleeper exposes no raw weekly
-  counting stats to recompute a true per-league number the way `points_over_replacement.py` does
-  for actuals.
+  exact per-yard/per-TD coefficients — an approximation: `sleeper_projection_stats` keeps the projected
+  counting stats, but they are not rescored here the way `points_over_replacement.py` rescores
+  actuals per league.
 - **`fantasypros_rank_ecr`** / **`fantasypros_pos_rank`** — FantasyPros' weekly consensus expert
   rank, a corroborating signal kept in its own columns and never averaged into `sleeper_points`.
 
