@@ -363,7 +363,7 @@ export function WeeklyRankings() {
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.button} onClick={copyCsv}>Copy</button>
-          <button type="button" className={styles.button} onClick={download}>Download CSV</button>
+          <button type="button" className={styles.button} onClick={downloadCsv}>Download CSV</button>
           <span className={`mono ${styles.status}`} role="status">{copyStatus}</span>
         </div>
       </div>
