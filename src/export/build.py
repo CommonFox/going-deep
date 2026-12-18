@@ -67,6 +67,9 @@ _TABLE_SORT_BY = {
     # Schedule strength: one file per (league, season, as-of week); the grid is teams by positions,
     # so team first keeps a team's cells together and `horizon` keeps its two views adjacent.
     "schedule_strength": ["team", "position", "horizon"],
+    # Stat Projections page: one row per player-week, `player_id` first like the other
+    # player-shaped tables.
+    "weekly_stat_projections": ["player_id", "player_name"],
 }
 
 

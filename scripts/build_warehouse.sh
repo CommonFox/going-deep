@@ -113,6 +113,8 @@ run src.gold.player_archetypes
 run src.gold.draft_board
 run src.gold.draft_plan
 run src.gold.weekly_projections
+# Needs sleeper_projection_stats (silver), draft_board's sleeper_id map and game_environment.
+run src.gold.weekly_stat_projections
 # Needs league_settings, game_environment and weather; weekly_player_context and optimal_lineup
 # both rank kickers on it.
 run src.gold.kicker_punter_weekly

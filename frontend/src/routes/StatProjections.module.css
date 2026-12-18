@@ -1,0 +1,51 @@
+.page {
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) * 3);
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.chips,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+}
+
+.chip,
+.button,
+.input,
+.select {
+  padding: calc(var(--space) * 1) calc(var(--space) * 3);
+  background: var(--bg-muted);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.chip,
+.button {
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
