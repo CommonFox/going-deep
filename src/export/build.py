@@ -119,9 +119,15 @@ def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
                 "SELECT player_id, player_name, position FROM waiver_rankings "
                 "WHERE league_key = ?", [league_key],
             )
+            injuries = q(
+                "SELECT gsis_id AS player_id, report_status FROM injuries "
+                "WHERE CAST(season AS BIGINT) = ? AND CAST(week AS BIGINT) = ? "
+                "QUALIFY ROW_NUMBER() OVER (PARTITION BY gsis_id ORDER BY date_modified DESC) = 1",
+                [int(season), int(week)],
+            )
             payload = trade_inputs_payload(
                 league_key, int(season), int(week), group, free_agents, projections,
-                limits_of[league_key](),
+                limits_of[league_key](), injuries,
             )
             path = EXPORT_PATH / "trade_inputs" / league_key / f"{int(season)}-{int(week)}.json"
             files.append((path, league_key, payload))

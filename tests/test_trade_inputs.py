@@ -153,3 +153,28 @@ def test_budget_refuses_an_oversized_file():
     assert len(gzip.compress(noise.encode())) > 100_000
     with pytest.raises(ValueError, match="2026-10"):
         check_budget("trade_inputs/sleeper/2026-10.json", noise, max_gzip_bytes=100_000)
+
+
+def injuries(*rows: tuple) -> pd.DataFrame:
+    """(player_id, report_status)"""
+    return pd.DataFrame(rows, columns=["player_id", "report_status"])
+
+
+# 8. The Trades page shows each player's injury report status: rostered players and free agents
+#    carry their `injuries.report_status`, and a player with no report carries null.
+def test_players_carry_their_injury_report_status():
+    payload = trade_inputs_payload(
+        "sleeper", 2026, 10,
+        rostered(
+            (1, "100", "00-A", "A Back", "RB", "active"),
+            (1, "200", "00-B", "B Back", "RB", "active"),
+            (1, "555", None, "Mystery Man", "WR", "active"),
+        ),
+        free(("00-F", "Free Agent", "WR")), proj(), LIMITS,
+        injuries(("00-A", "Questionable"), ("00-F", "Out")),
+    )
+
+    got = {p["player_name"]: p["injury_status"] for p in payload["players"]}
+    assert got == {
+        "A Back": "Questionable", "B Back": None, "Mystery Man": None, "Free Agent": "Out",
+    }
