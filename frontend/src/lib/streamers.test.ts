@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest'
+import {
+  STREAMER_CHIPS,
+  buildStreamers,
+  filterStreamers,
+  playoffWeeks,
+  streamersCsv,
+  weekCell,
+  type StreamerProjectionRow,
+} from './streamers'
+
+// A week's row for one player; the as-of week is 5 throughout, so the three shown weeks are 5, 6, 7.
+function row(overrides: Partial<StreamerProjectionRow> & { target_week: number }): StreamerProjectionRow {
+  return {
+    league_key: 'sleeper',
+    season: 2026,
+    as_of_week: 5,
+    player_id: 'K1',
+    player_name: 'Kay Icker',
+    position: 'K',
+    team: 'KC',
+    opponent: 'SF',
+    is_bye: false,
+    sleeper_points: null,
+    inhouse_points: null,
+    ...overrides,
+  }
+}
+
+function weeks(points: Record<number, number | null>, extra: Partial<StreamerProjectionRow> = {}) {
+  return Object.entries(points).map(([week, sleeper_points]) =>
+    row({ target_week: Number(week), sleeper_points, ...extra }),
+  )
+}
+
+describe('weekCell', () => {
+  it('is BYE on a bye week, whatever number came with it', () => {
+    expect(weekCell(row({ target_week: 6, is_bye: true, sleeper_points: 0 }))).toEqual({ kind: 'bye' })
+  })
+  it('is unknown, not zero, when Sleeper has no number', () => {
+    expect(weekCell(row({ target_week: 6, sleeper_points: null }))).toEqual({ kind: 'unknown' })
+  })
+  it('keeps a real zero as a number', () => {
+    expect(weekCell(row({ target_week: 6, sleeper_points: 0 }))).toEqual({ kind: 'points', points: 0 })
+  })
+  it('is unknown for a week with no row at all', () => {
+    expect(weekCell(undefined)).toEqual({ kind: 'unknown' })
+  })
+})
+
+describe('playoffWeeks', () => {
+  it('is weeks 15 to 17 while the season is before them', () => {
+    expect(playoffWeeks(5)).toEqual([15, 16, 17])
+    expect(playoffWeeks(15)).toEqual([15, 16, 17])
+  })
+  it('is only the weeks still to come once they have started', () => {
+    expect(playoffWeeks(16)).toEqual([16, 17])
+  })
+  it('is empty once the playoff weeks are over, so the column is not shown', () => {
+    expect(playoffWeeks(18)).toEqual([])
+  })
+})
+
+describe('buildStreamers', () => {
+  it('shows this week and the next two, and their average', () => {
+    const [player] = buildStreamers(weeks({ 5: 8, 6: 7, 7: 9, 8: 1 }), 5)
+    expect(player.cells.map((c) => c.week)).toEqual([5, 6, 7])
+    expect(player.average).toBe(8)
+  })
+
+  it('leaves a bye out of the average instead of counting it as zero', () => {
+    const rows = [
+      row({ target_week: 5, sleeper_points: 8 }),
+      row({ target_week: 6, is_bye: true, opponent: null }),
+      row({ target_week: 7, sleeper_points: 10 }),
+    ]
+    const [player] = buildStreamers(rows, 5)
+    expect(player.cells[1].cell).toEqual({ kind: 'bye' })
+    expect(player.average).toBe(9)
+  })
+
+  it('has no average when a played week has no number', () => {
+    const [player] = buildStreamers(weeks({ 5: 8, 6: null, 7: 10 }), 5)
+    expect(player.average).toBeNull()
+  })
+
+  it('has no average when all three weeks are byes', () => {
+    const rows = [5, 6, 7].map((w) => row({ target_week: w, is_bye: true }))
+    expect(buildStreamers(rows, 5)[0].average).toBeNull()
+  })
+
+  it('averages the playoff weeks left, bye excluded', () => {
+    const rows = [
+      ...weeks({ 5: 8, 6: 8, 7: 8, 15: 6, 17: 10 }),
+      row({ target_week: 16, is_bye: true }),
+    ]
+    const [player] = buildStreamers(rows, 5)
+    expect(player.playoffAverage).toBe(8)
+  })
+
+  it('has no playoff average when a playoff week a team plays has no number', () => {
+    const [player] = buildStreamers(weeks({ 5: 8, 6: 8, 7: 8, 15: 6, 16: null, 17: 10 }), 5)
+    expect(player.playoffAverage).toBeNull()
+  })
+
+  it('has no playoff average once no playoff weeks remain', () => {
+    const [player] = buildStreamers(weeks({ 18: 5 }, { as_of_week: 18 }), 18)
+    expect(player.playoffAverage).toBeNull()
+  })
+
+  it('carries the in-house number on the as-of week only, beside Sleeper and never mixed in', () => {
+    const rows = [
+      row({ target_week: 5, sleeper_points: 8, inhouse_points: 6 }),
+      row({ target_week: 6, sleeper_points: 7 }),
+      row({ target_week: 7, sleeper_points: 9 }),
+    ]
+    const [player] = buildStreamers(rows, 5)
+    expect(player.inhouse).toBe(6)
+    expect(player.average).toBe(8)
+  })
+
+  it('has unknown in-house points for a defense or a kicker the model skipped', () => {
+    const [player] = buildStreamers(weeks({ 5: 8, 6: 7, 7: 9 }), 5)
+    expect(player.inhouse).toBeNull()
+  })
+
+  it('groups rows by player, keeping one entry per player', () => {
+    const rows = [
+      ...weeks({ 5: 8, 6: 7, 7: 9 }),
+      ...weeks({ 5: 4, 6: 4, 7: 4 }, { player_id: 'P1', player_name: 'Pat Unter', position: 'P' }),
+    ]
+    expect(buildStreamers(rows, 5).map((p) => p.player_id).sort()).toEqual(['K1', 'P1'])
+  })
+})
+
+describe('position chips and filtering', () => {
+  it('offers only the three positions the page covers, plus ALL', () => {
+    expect(STREAMER_CHIPS).toEqual(['ALL', 'K', 'DST', 'P'])
+  })
+  it('filters to one position, or to everyone for ALL', () => {
+    const rows = [
+      ...weeks({ 5: 8, 6: 7, 7: 9 }),
+      ...weeks({ 5: 4, 6: 4, 7: 4 }, { player_id: 'D1', player_name: 'Defense', position: 'DST' }),
+    ]
+    const built = buildStreamers(rows, 5)
+    expect(filterStreamers(built, 'DST').map((p) => p.player_id)).toEqual(['D1'])
+    expect(filterStreamers(built, 'ALL')).toHaveLength(2)
+  })
+})
+
+describe('streamersCsv', () => {
+  it('writes BYE for a bye, leaves unknown blank and never writes a zero for either', () => {
+    const rows = [
+      row({ target_week: 5, sleeper_points: 8.5, inhouse_points: 7 }),
+      row({ target_week: 6, is_bye: true, opponent: null }),
+      row({ target_week: 7, sleeper_points: null }),
+    ]
+    const built = buildStreamers(rows, 5)
+    const tags = new Map([['K1', 'mine' as const]])
+    const lines = streamersCsv(built, tags, 5).split('\n')
+    expect(lines[0]).toBe(
+      'Player,Team,Pos,Week 5,Week 6,Week 7,Average (weeks 5-7),Playoff average (weeks 15-17),In-house (week 5),Roster',
+    )
+    expect(lines[1]).toBe('Kay Icker,KC,K,8.5,BYE,,,,7,Mine')
+  })
+
+  it('drops the playoff column once no playoff weeks remain', () => {
+    const built = buildStreamers(weeks({ 18: 5 }, { as_of_week: 18 }), 18)
+    expect(streamersCsv(built, new Map(), 18).split('\n')[0]).not.toContain('Playoff')
+  })
+})

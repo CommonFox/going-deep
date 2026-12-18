@@ -151,6 +151,10 @@ run src.gold.waiver_transaction_activity
 # the fifth.
 run src.gold.weekly_player_context
 
+# streamer_projections (Streamers page) reads weekly_projections and kicker_punter_weekly (fifth
+# tier), draft_board for identity and schedules from the first, so it can run any time after them.
+run src.gold.streamer_projections
+
 # Seventh tier — viewing_guide (#168) needs optimal_lineup (fifth tier), weekly_player_context
 # (sixth tier, for a starter's current-week team) and game_environment (first tier), so it runs
 # last among the gold tables.
