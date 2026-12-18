@@ -7,26 +7,16 @@
 
 import type { TradeValueRow } from './fixtures'
 import type { AvailableEntry, Manifest } from './manifest'
+import { csvCell, rankByScore } from './rankingShared'
 import { FLEX_POSITIONS, ROSTER_TAG_LABELS, type RosterTag } from './weeklyRankings'
 
 // `trade_value` holds only the positions `ros_points` does, so no K/DST/P chips.
 export const ROS_POSITION_CHIPS = ['ALL', 'QB', 'RB', 'WR', 'TE', 'FLEX'] as const
 
 /** Rank by trade_value over the whole pool, computed before any chip or search so a rank never
- * changes as a filter is applied. Ties share the better rank (1, 2, 2, 4). */
+ * changes as a filter is applied. */
 export function overallRanks(rows: TradeValueRow[]): Map<string, number> {
-  const scored = rows
-    .filter((row): row is TradeValueRow & { trade_value: number } => row.trade_value != null)
-    .sort((a, b) => b.trade_value - a.trade_value)
-  const ranks = new Map<string, number>()
-  scored.forEach((row, index) => {
-    const previous = scored[index - 1]
-    ranks.set(
-      row.player_id,
-      previous && previous.trade_value === row.trade_value ? ranks.get(previous.player_id)! : index + 1,
-    )
-  })
-  return ranks
+  return rankByScore(rows, (row) => row.player_id, (row) => row.trade_value)
 }
 
 export function filterPlayers(rows: TradeValueRow[], position: string, query: string): TradeValueRow[] {
@@ -40,12 +30,6 @@ export function filterPlayers(rows: TradeValueRow[], position: string, query: st
     if (!needle) return true
     return row.player_name.toLowerCase().includes(needle) || (row.team ?? '').toLowerCase().includes(needle)
   })
-}
-
-function csvCell(value: string | number | null | undefined): string {
-  if (value == null) return ''
-  const text = String(value)
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
 const one = (value: number | null) => (value == null ? null : value.toFixed(1))

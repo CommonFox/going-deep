@@ -9,6 +9,7 @@
 import type { WeeklyPlayerContextRow } from './fixtures'
 import { weeklyRankTier } from './playerDetail'
 import { csvCell } from './csv'
+import { rankByScore } from './rankingShared'
 
 export const POSITION_CHIPS = ['ALL', 'QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DST', 'P'] as const
 export const FLEX_POSITIONS: readonly string[] = ['RB', 'WR', 'TE']
@@ -149,16 +150,7 @@ export function projectionFor(row: WeeklyPlayerContextRow): number | null {
 /** Overall rank over the whole week's pool, computed before any chip or game filter so a rank
  * never changes as a filter is clicked. Ties share the better rank (1, 2, 2, 4). */
 export function overallRanks(rows: WeeklyPlayerContextRow[]): Map<string, number> {
-  const scored = rows
-    .map((row) => ({ id: row.player_id, points: projectionFor(row) }))
-    .filter((entry): entry is { id: string; points: number } => entry.points != null)
-    .sort((a, b) => b.points - a.points)
-  const ranks = new Map<string, number>()
-  scored.forEach((entry, index) => {
-    const previous = scored[index - 1]
-    ranks.set(entry.id, previous && previous.points === entry.points ? ranks.get(previous.id)! : index + 1)
-  })
-  return ranks
+  return rankByScore(rows, (row) => row.player_id, projectionFor)
 }
 
 // waiver_rankings holds only these positions (`_SKILL_POSITIONS`), so absence from it says nothing
