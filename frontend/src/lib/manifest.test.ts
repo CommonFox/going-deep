@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fixtureManifest, manifestPointer } from './fixtures'
 import {
-  currentWeekFor, distinctLeagueKeys, fetchManifest, isPublished, notPublishedMessage, stalenessWarning, unpublishedMessage,
+  currentWeekFor, distinctLeagueKeys, parseManifest, fetchManifest, isPublished, notPublishedMessage, stalenessWarning, unpublishedMessage,
 } from './manifest'
 import type { Manifest } from './manifest'
 
@@ -126,5 +126,24 @@ describe('unpublishedMessage', () => {
       notPublishedMessage('Streamers'),
     )
     expect(unpublishedMessage(fixtureManifest, 'waiver_rankings', 'Waiver')).toBeNull()
+  })
+})
+
+describe('parseManifest pointer validation', () => {
+  it.each(['generation', 'tables', 'current_week', 'available', 'built_at'])(
+    'refuses a supported-version manifest with no %s, so no request names generations/undefined',
+    (field) => {
+      const broken: Record<string, unknown> = { ...fixtureManifest }
+      delete broken[field]
+      expect(() => parseManifest(broken)).toThrow(new RegExp(field))
+    },
+  )
+
+  it('refuses a generation that is not a non-empty string', () => {
+    expect(() => parseManifest({ ...fixtureManifest, generation: '' })).toThrow(/generation/)
+  })
+
+  it('returns a complete manifest unchanged', () => {
+    expect(parseManifest(fixtureManifest)).toBe(fixtureManifest)
   })
 })

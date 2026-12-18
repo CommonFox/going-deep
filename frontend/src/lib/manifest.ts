@@ -36,8 +36,9 @@ export interface Manifest {
 /** The one manifest shape this build of the app can read; src/export/build.py's SCHEMA_VERSION. */
 export const SUPPORTED_SCHEMA_VERSION = 2;
 
-/** Returns `raw` as a Manifest, or throws naming the version mismatch so the app shows an error
- * rather than blanks drawn from files of a shape it does not know. */
+/** Returns `raw` as a Manifest, or throws so the app shows its recoverable error rather than
+ * blanks, a crash, or requests for `generations/undefined`: a version mismatch is named, and so is
+ * the first pointer field a supported-version manifest lacks. */
 export function parseManifest(raw: unknown): Manifest {
   const version = (raw as { schema_version?: unknown } | null)?.schema_version;
   if (version !== SUPPORTED_SCHEMA_VERSION) {
@@ -46,6 +47,16 @@ export function parseManifest(raw: unknown): Manifest {
         `${SUPPORTED_SCHEMA_VERSION}. Reload to get the matching app, or publish a matching export.`,
     );
   }
+  const manifest = raw as Record<string, unknown>;
+  const fields: [string, boolean][] = [
+    ['built_at', typeof manifest.built_at === 'string'],
+    ['generation', typeof manifest.generation === 'string' && manifest.generation !== ''],
+    ['tables', Array.isArray(manifest.tables)],
+    ['current_week', Array.isArray(manifest.current_week)],
+    ['available', Array.isArray(manifest.available)],
+  ];
+  const bad = fields.find(([, valid]) => !valid);
+  if (bad) throw new Error(`The published manifest is incomplete: ${bad[0]} is missing or malformed.`);
   return raw as Manifest;
 }
 

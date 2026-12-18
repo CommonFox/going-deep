@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { AppShell } from './components/AppShell/AppShell'
 import { LeagueProvider } from './state/LeagueContext'
 import { fetchManifest, type Manifest } from './lib/manifest'
+import { setGenerationExpiredHandler } from './lib/exportFetch'
 import { LoadingState } from './components/LoadingState/LoadingState'
 import { ErrorState } from './components/ErrorState/ErrorState'
 import { PublishedGate } from './components/PublishedGate/PublishedGate'
@@ -16,10 +17,8 @@ type ManifestState =
   | { status: 'ready'; manifest: Manifest }
 
 export function App() {
-  // The real manifest now (#130) — /lineup (#128) and /waiver (#129) already fetched it
-  // independently of this provider, which is why their rendered week could legitimately differ
-  // from what the switcher above them showed while this was still fixture-fed. Loading/error
-  // states mirror Lineup.tsx/Waiver.tsx's own pattern for the same fetch.
+  // The one manifest read: every page takes its generation, current week and file list from this
+  // copy through LeagueProvider, so a page never sees files of two builds.
   const [state, setState] = useState<ManifestState>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
 
@@ -38,6 +37,29 @@ export function App() {
       cancelled = true
     }
   }, [retryToken])
+
+  // A page asked for a file of a generation that two newer publishes have since deleted. Re-read
+  // the whole manifest: a newer generation replaces it for every page at once, so no page mixes
+  // snapshots, and each page's own effect reloads from it. The same generation means nothing
+  // newer exists, and the page's error stays.
+  const currentGeneration = state.status === 'ready' ? state.manifest.generation : null
+  useEffect(() => {
+    if (currentGeneration === null) return
+    let refreshing = false
+    setGenerationExpiredHandler(() => {
+      if (refreshing) return
+      refreshing = true
+      fetchManifest()
+        .then((manifest) => {
+          if (manifest.generation !== currentGeneration) setState({ status: 'ready', manifest })
+        })
+        .catch(() => {})
+        .finally(() => {
+          refreshing = false
+        })
+    })
+    return () => setGenerationExpiredHandler(null)
+  }, [currentGeneration])
 
   if (state.status === 'loading') return <LoadingState label="Loading…" />
   if (state.status === 'error') {

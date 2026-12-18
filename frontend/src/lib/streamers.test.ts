@@ -180,7 +180,7 @@ describe('latestStreamerWeek', () => {
   const entry = (league_key: string, week: number, table = 'streamer_projections') => ({
     table, league_key, season: 2026, week,
   })
-  it('is the newest as-of week built for that league, so the page still renders when the schedule-derived week is a week ahead of the table', () => {
+  it('is the newest as-of week built for that league, so the page still renders when the current week in the manifest is a week ahead of the table', () => {
     const manifest = { built_at: '', schema_version: 2, ...manifestPointer, available: [entry('sleeper', 4), entry('sleeper', 5), entry('espn', 9)] }
     expect(latestStreamerWeek(manifest, 'sleeper', 2026)).toBe(5)
   })

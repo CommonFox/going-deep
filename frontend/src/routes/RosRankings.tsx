@@ -76,7 +76,7 @@ export function RosRankings() {
         }
         const rows = await fetchTable<TradeValueRow[]>(manifest, 'trade_value', key)
         // Tag files are read at trade_value's own week: waiver_rankings is built at that week, so
-        // reading the schedule's current week instead would tag every free agent as rostered.
+        // reading another week's file would tag players from a different week's waiver list.
         const { mine, waivers } = await fetchRosterTagInputs(manifest, key)
         const sosRows = isAvailable(manifest, 'schedule_strength', key)
           ? await fetchTable<ScheduleStrengthRow[]>(manifest, 'schedule_strength', key)

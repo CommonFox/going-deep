@@ -14,10 +14,20 @@
 
 import type { Manifest } from './manifest'
 
+let onGenerationExpired: (() => void) | null = null
+
+/** The app registers how to recover when a published generation's file is gone, which happens
+ * once two newer publishes have deleted it: it re-reads the whole manifest (never one file) so
+ * every page moves to one new snapshot together. */
+export function setGenerationExpiredHandler(handler: (() => void) | null): void {
+  onGenerationExpired = handler
+}
+
 export async function fetchExportFile<T>(path: string): Promise<T> {
   const url = import.meta.env.PROD ? `/api/data?pathname=${encodeURIComponent(path)}` : `/${path}`
   const response = await fetch(url, { cache: 'no-store' })
   if (!response.ok) {
+    if (response.status === 404 && path.startsWith('generations/')) onGenerationExpired?.()
     throw new Error(`fetch failed for ${path}: ${response.status}`)
   }
   return response.json()

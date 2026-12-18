@@ -46,9 +46,18 @@ class FakeStore:
             self.blobs.pop(name, None)
 
 
-def write_export(root, generation: str, lineup_marker: str = "x") -> dict[str, bytes]:
+LISTED = [
+    {"table": "optimal_lineup", "league_key": "sleeper", "season": 2026, "week": 15},
+    {"table": "optimal_lineup_bench", "league_key": "sleeper", "season": 2026, "week": 15},
+    {"table": "trade_inputs", "league_key": "espn", "season": 2026, "week": 15},
+]
+
+
+def write_export(root, generation: str, lineup_marker: str = "x", available=LISTED) -> dict[str, bytes]:
     files = {
-        "manifest.json": json.dumps({"generation": generation, "schema_version": 1}),
+        "manifest.json": json.dumps(
+            {"generation": generation, "schema_version": 2, "available": available}
+        ),
         "optimal_lineup/sleeper/2026-15.json": json.dumps([{"marker": lineup_marker}]),
         "optimal_lineup_bench/sleeper/2026-15.json": json.dumps([{"marker": lineup_marker}]),
         "trade_inputs/espn/2026-15.json": json.dumps({"marker": lineup_marker}),
@@ -162,3 +171,60 @@ def test_flat_layout_blobs_are_left_alone(tmp_path):
     publish.publish_export(tmp_path, store)
 
     assert store.blobs["optimal_lineup/sleeper/2026-15.json"] == b"flat"
+
+
+# 8. The manifest's own inventory is what gets published and verified: a listed file missing from
+#    the local export stops the publish before anything is uploaded, so a rebuild that failed
+#    partway can never produce a live pointer to a file that does not exist.
+def test_a_listed_file_missing_locally_stops_before_any_upload(tmp_path):
+    write_export(tmp_path, "G2")
+    (tmp_path / "optimal_lineup_bench/sleeper/2026-15.json").unlink()
+    store = FakeStore()
+    seed(store, "G1")
+
+    with pytest.raises(RuntimeError, match="optimal_lineup_bench"):
+        publish.publish_export(tmp_path, store)
+
+    assert store.put_log == []
+
+
+# 9. A file on disk that the manifest does not list (left by an earlier build) is not uploaded.
+def test_an_unlisted_file_on_disk_is_not_uploaded(tmp_path):
+    write_export(tmp_path, "G2")
+    (tmp_path / "waiver_rankings/espn").mkdir(parents=True)
+    (tmp_path / "waiver_rankings/espn/2026-9.json").write_text("[]")
+    store = FakeStore()
+
+    publish.publish_export(tmp_path, store)
+
+    assert not any("waiver_rankings" in name for name in store.blobs)
+
+
+# 10. Retrying the same export after a failed publish finishes it: files already stored at their
+#     size are not written again, and the pointer then moves, with the previous generation kept.
+def test_retry_after_a_partial_failure_completes_without_rewriting_stored_files(tmp_path):
+    write_export(tmp_path, "G2")
+    store = FakeStore(fail_on_put=3)
+    seed(store, "G1")
+    with pytest.raises(ConnectionError):
+        publish.publish_export(tmp_path, store)
+    stored = set(store.put_log)
+    store.fail_on_put = None
+    store.put_log.clear()
+
+    publish.publish_export(tmp_path, store)
+
+    assert not stored & set(store.put_log)
+    assert json.loads(store.blobs["manifest.json"])["generation"] == "G2"
+    assert generations_in(store) == {"G1", "G2"}
+
+
+# 11. Publishing the generation the pointer already names writes nothing: readers are using those
+#     files, so they are never overwritten.
+def test_republishing_the_current_generation_writes_nothing(tmp_path):
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    seed(store, "G2")
+
+    assert publish.publish_export(tmp_path, store) == 0
+    assert store.put_log == []

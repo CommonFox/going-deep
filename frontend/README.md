@@ -28,4 +28,6 @@ received with the rest under "more like this", and Open into the calculator thro
 
 Navigation is four section hubs (`/my-league`, `/this-week`, `/rest-of-season`, `/stats`). To add a page,
 add one entry to `TOOLS` in `src/routes/registry.tsx`: its route, hub card, nav highlight and back link
-follow, and Home lists it.
+follow, and Home lists it. Set its `table` there to the export table the page is built on: a data
+build that predates the table then shows "not published yet" in place of the page. Pages read
+`useLeague().manifest`, and files through `fetchTable(manifest, table, key)`; never fetch a path of your own.

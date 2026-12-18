@@ -602,10 +602,14 @@ rebuild to the deployed site, and why.
    is the root `manifest.json` replaced. That manifest is the pointer — it names the generation,
    commit, expected tables, `schema_version` and each league's current week, and every page builds
    its paths from the one copy the app reads, so readers only ever see one complete build. A failed
-   upload leaves the old pointer. The previous generation is kept after a switch and older ones are
-   deleted (about two copies of the export stored). Deploy the frontend before publishing a new
-   `schema_version`: an older deployed app refuses a newer manifest. Blobs left at the store root by
-   the earlier flat layout are never touched and can be deleted by hand. Deliberately
+   upload leaves the old pointer. The publisher uploads exactly the files the manifest lists, refuses
+   a manifest whose listed files are missing, never rewrites a generation once it is the pointer,
+   and holds a local lock through cleanup. The previous generation is kept after a switch and older
+   ones are deleted (about two copies of the export stored). An older deployed app refuses a newer
+   `schema_version`, so publishing a new one before the matching frontend is deployed takes the
+   site offline until it is. Blobs left at the store root by the earlier flat layout are outside the
+   two-generation count and never touched by the publisher; deleting them is cleanup for the crew
+   once the cutover is verified and the captain has approved it. Deliberately
    a separate step from (1): the export write has to stay local-only and reproducible from the raw
    archive alone, and handing the result to Vercel is a distinct, network-dependent action that can
    fail without threatening that. Requires `BLOB_READ_WRITE_TOKEN` (`.env.example`).

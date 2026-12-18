@@ -68,6 +68,11 @@ copy, carrying:
   render mismatched fields rather than silently showing blanks.
 - `available` — which (table, league, season, week) combinations actually have files, so the SPA
   doesn't need to probe with 404s to know what exists.
+- Added at `schema_version` 2 (the live contract): `generation` (every table file is published
+  under `generations/<generation>/` and the manifest is replaced last, so it is the pointer to one
+  complete build), `commit`, `tables` (what that build was meant to hold; a page whose table is
+  absent says it has not been published yet) and `current_week` (one entry per league, from
+  `sleeper_nfl_state`). `current_week.json` no longer exists.
 
 The staleness *rule* carries over unchanged from `src/web/warehouse_status.py`'s
 `MAX_WAREHOUSE_AGE = timedelta(days=1)` and `staleness_warning()` — same reasoning (`"waiver claims

@@ -20,7 +20,9 @@ export async function GET(request: Request) {
     })
   }
 
-  const result = await get(pathname, { access: 'private' })
+  // manifest.json is overwritten in place and is the pointer to the whole build: a cached read
+  // could name a generation that has since been replaced. Generation files never change.
+  const result = await get(pathname, { access: 'private', useCache: pathname !== 'manifest.json' })
   if (result?.statusCode !== 200) {
     return new Response('Not found', { status: 404 })
   }

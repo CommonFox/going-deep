@@ -207,10 +207,23 @@ def write_table(table: str, frame) -> list[dict]:
     return available
 
 
+def assemble_manifest(available: list[dict], built_at: str, commit: str, leagues, state_week: int) -> dict:
+    """The manifest document: every table the build is expected to hold, and each league's
+    current week from `state_week` (`sleeper_nfl_state`), never from `built_at` or any date."""
+    tables = sorted({*_TABLE_SORT_BY, "trade_inputs", "trade_suggestions"})
+    return build_manifest(
+        available, SCHEMA_VERSION, built_at, commit=commit, tables=tables,
+        current_week=current_week_entries(leagues, state_week),
+    )
+
+
 def build_export() -> None:
     available = []
     # Folded into manifest.json at schema 2; a stale copy would be published beside it.
     (EXPORT_PATH / "current_week.json").unlink(missing_ok=True)
+    # The manifest is written last. Removing the previous one first means a build that fails
+    # partway leaves no pointer beside half-rewritten files, and publishing refuses it.
+    (EXPORT_PATH / "manifest.json").unlink(missing_ok=True)
 
     for table in _TABLE_SORT_BY:
         available += write_table(table, q(f"SELECT * FROM {table}"))
@@ -245,21 +258,17 @@ def build_export() -> None:
         "trade_suggestions", suggestion_packages, detail=f"across {len(suggestion_files)} files",
     )
 
-    tables = sorted({*_TABLE_SORT_BY, "trade_inputs", "trade_suggestions"})
     # The one current week: the same `sleeper_nfl_state` row the gold models read, never a date.
-    state_week = int(q("SELECT week FROM sleeper_nfl_state").iloc[0, 0])
-    current_week = current_week_entries(
-        q("SELECT DISTINCT league_key, season FROM league_settings"), state_week,
-    )
-    manifest = build_manifest(
-        available, SCHEMA_VERSION, datetime.now(UTC).isoformat(timespec="seconds"),
-        commit=_git_commit(), tables=tables, current_week=current_week,
+    manifest = assemble_manifest(
+        available, datetime.now(UTC).isoformat(timespec="microseconds"), _git_commit(),
+        q("SELECT DISTINCT league_key, season FROM league_settings"),
+        int(q("SELECT week FROM sleeper_nfl_state").iloc[0, 0]),
     )
     manifest_path = EXPORT_PATH / "manifest.json"
     _write_json(manifest_path, manifest)
     console.archived(manifest_path, len(available))
     console.table("export_manifest", len(available))
-    console.table("current_week", len(current_week))
+    console.table("current_week", len(manifest["current_week"]))
 
 
 if __name__ == "__main__":

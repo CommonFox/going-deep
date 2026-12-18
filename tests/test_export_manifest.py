@@ -89,3 +89,28 @@ def test_manifest_names_generation_commit_tables_and_current_week():
     assert manifest["commit"] == "abc1234"
     assert manifest["tables"] == ["optimal_lineup", "waiver_rankings"]
     assert manifest["current_week"] == [{"league_key": "sleeper", "season": 2026, "week": 2}]
+
+
+# 12. Two builds in the same second get different generations, so the second never writes into the
+#     first's path.
+def test_generation_ids_differ_for_builds_in_the_same_second():
+    first = generation_id("2026-09-17T12:00:00.100000+00:00", "abc1234")
+    second = generation_id("2026-09-17T12:00:00.900000+00:00", "abc1234")
+
+    assert first != second
+
+
+# 13. The build's manifest takes its current week from the Sleeper state alone. Monday 5:30 PM
+#     Mountain is already Tuesday in UTC; the built_at stamp is that UTC moment and the state is
+#     still week 15, and the manifest says week 15.
+def test_the_built_manifest_reads_the_state_week_not_the_clock():
+    from src.export.build import assemble_manifest
+    import pandas as pd
+
+    leagues = pd.DataFrame({"league_key": ["sleeper"], "season": [2026]})
+    manifest = assemble_manifest(
+        available=[], built_at="2026-12-22T00:30:00.000000+00:00", commit="abc1234",
+        leagues=leagues, state_week=15,
+    )
+
+    assert manifest["current_week"] == [{"league_key": "sleeper", "season": 2026, "week": 15}]

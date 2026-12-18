@@ -1,6 +1,6 @@
 /** GOD-54 complete-export part: every table path comes from the one manifest a page was given. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { exportPath, fetchTable } from './exportFetch'
+import { exportPath, fetchExportFile, fetchTable, setGenerationExpiredHandler } from './exportFetch'
 import { fixtureManifest } from './fixtures'
 
 const key = { league_key: 'sleeper', season: 2026, week: 15 }
@@ -43,5 +43,35 @@ describe('fetchTable in a production build', () => {
       `/api/data?pathname=${encodeURIComponent('generations/20260913T120000Z-abc1234/optimal_lineup/sleeper/2026-15.json')}`,
       { cache: 'no-store' },
     )
+  })
+})
+
+describe('a generation file that is gone', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    setGenerationExpiredHandler(null)
+  })
+
+  const notFound = () => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })))
+
+  it('tells the app, which re-reads the whole manifest, then still fails this request', async () => {
+    vi.stubEnv('PROD', true)
+    notFound()
+    const handler = vi.fn()
+    setGenerationExpiredHandler(handler)
+
+    await expect(fetchTable(fixtureManifest, 'optimal_lineup', key)).rejects.toThrow(/404/)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not treat a missing pointer as an expired generation', async () => {
+    vi.stubEnv('PROD', true)
+    notFound()
+    const handler = vi.fn()
+    setGenerationExpiredHandler(handler)
+
+    await expect(fetchExportFile('manifest.json')).rejects.toThrow(/404/)
+    expect(handler).not.toHaveBeenCalled()
   })
 })

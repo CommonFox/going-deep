@@ -21,6 +21,7 @@ machine just rebuilt the warehouse.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import sys
@@ -52,8 +53,9 @@ class VercelStore:
     def put(self, pathname: str, data: bytes) -> None:
         from vercel.blob import put
 
+        # Only the pointer is ever replaced; a generation file is written once, never overwritten.
         put(pathname, data, access="private", content_type="application/json",
-            overwrite=True, token=self.token)
+            overwrite=pathname == MANIFEST, token=self.token)
 
     def size(self, pathname: str) -> int | None:
         from vercel.blob import head
@@ -68,7 +70,8 @@ class VercelStore:
     def read(self, pathname: str) -> bytes | None:
         from vercel.blob import get
 
-        result = get(pathname, access="private", token=self.token)
+        # The pointer is overwritten in place, so a cached read can return the generation before last.
+        result = get(pathname, access="private", token=self.token, use_cache=False)
         return result.content if result is not None and result.status_code == 200 else None
 
     def list(self, prefix: str) -> list[str]:
@@ -91,8 +94,25 @@ def _generation_of(manifest_bytes: bytes | None) -> str | None:
         return None
 
 
+def _listed_files(export_path: Path, manifest_bytes: bytes) -> dict[str, Path]:
+    """Relative pathname -> local file for every file the manifest's `available` lists. Raises,
+    naming every missing one, so a pointer is never built over a file that does not exist."""
+    entries = json.loads(manifest_bytes).get("available", [])
+    listed = {
+        f"{entry['table']}/{entry['league_key']}/{entry['season']}-{entry['week']}.json"
+        for entry in entries
+    }
+    missing = sorted(name for name in listed if not (export_path / name).is_file())
+    if missing:
+        raise RuntimeError(
+            f"the manifest lists files missing from {export_path}: {', '.join(missing[:5])} — "
+            "rebuild with `python -m src.export.build` before publishing."
+        )
+    return {name: export_path / name for name in sorted(listed)}
+
+
 def publish_export(export_path: Path = EXPORT_PATH, store=None) -> int:
-    """Publishes the export as one generation and returns the number of data files uploaded."""
+    """Publishes the export as one generation and returns the number of files written."""
     if store is None:
         if not BLOB_READ_WRITE_TOKEN:
             raise RuntimeError(
@@ -108,17 +128,33 @@ def publish_export(export_path: Path = EXPORT_PATH, store=None) -> int:
     generation = _generation_of(manifest_bytes)
     if not generation:
         raise RuntimeError(f"{manifest_path} names no generation — rebuild with `python -m src.export.build`.")
-    previous = _generation_of(store.read(MANIFEST))
+    files = _listed_files(export_path, manifest_bytes)
 
+    # One publisher at a time on this machine, held through cleanup: an overlapping publish would
+    # otherwise delete the other's verified files, or read a pointer that is about to move.
+    with open(export_path / ".publish.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _publish_locked(store, generation, manifest_bytes, files)
+
+
+def _publish_locked(store, generation: str, manifest_bytes: bytes, files: dict[str, Path]) -> int:
+    previous = _generation_of(store.read(MANIFEST))
+    if previous == generation:
+        # Readers are on these files; a generation is never rewritten once it is the pointer.
+        console.note(f"generation {generation} is already published; nothing to do")
+        return 0
+
+    written = 0
     uploaded: dict[str, int] = {}
-    for file_path in sorted(export_path.rglob("*.json")):
-        relative = file_path.relative_to(export_path).as_posix()
-        if relative == MANIFEST:
-            continue
+    for relative, file_path in files.items():
         data = file_path.read_bytes()
         pathname = f"{GENERATIONS}{generation}/{relative}"
-        store.put(pathname, data)
         uploaded[pathname] = len(data)
+        # A retry of the same build finds its earlier files already stored; they are not rewritten.
+        if store.size(pathname) == len(data):
+            continue
+        store.put(pathname, data)
+        written += 1
         console.archived(Path(pathname))
 
     for pathname, size in uploaded.items():
@@ -142,8 +178,8 @@ def publish_export(export_path: Path = EXPORT_PATH, store=None) -> int:
             # The pointer has already moved; leftovers are removed by the next publish.
             console.note(f"published, but deleting {len(stale)} old generation files failed: {error}")
 
-    console.table("blob_export", len(uploaded), detail=f"files published as generation {generation}")
-    return len(uploaded)
+    console.table("blob_export", len(uploaded), detail=f"files in generation {generation}")
+    return written
 
 
 if __name__ == "__main__":
