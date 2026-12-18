@@ -114,3 +114,18 @@ def test_partition_keeps_every_column_including_the_key_columns():
     group = groups[("sleeper", 2026, 2)]
 
     assert list(group.columns) == ["league_key", "season", "week", "player_id"]
+
+
+# A list column (matchup_projection's `my_unprojected`) comes back from DuckDB as a numpy array,
+# whose truth value `pd.isna` cannot take. It becomes a plain list, empty or not.
+def test_numpy_array_cells_become_lists():
+    frame = pd.DataFrame({
+        "week": [16, 17],
+        "my_unprojected": [np.array([], dtype=object), np.array(["Michael Dickson"], dtype=object)],
+    })
+
+    rows = to_json_rows(frame, sort_by=["week"])
+
+    assert rows[0]["my_unprojected"] == []
+    assert rows[1]["my_unprojected"] == ["Michael Dickson"]
+    json.dumps(rows)  # must not raise

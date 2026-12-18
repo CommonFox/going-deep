@@ -79,6 +79,9 @@ _TABLE_SORT_BY = {
     "trade_value": ["player_id", "player_name"],
     # Streamers page: one file per as-of week, every target week of every K/DST/P inside it.
     "streamer_projections": ["position", "player_id", "target_week"],
+    # Matchup page: one row per (league, week) for weeks 16 and 17, so a file is one row; `week`
+    # only names the sort the way every table here must.
+    "matchup_projection": ["week"],
 }
 
 # Tables whose files are keyed by something other than the (league_key, season, week) default.

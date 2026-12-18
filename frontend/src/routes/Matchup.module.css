@@ -1,0 +1,38 @@
+.weeks {
+  display: grid;
+  gap: calc(var(--space) * 4);
+  margin-top: calc(var(--space) * 3);
+}
+
+@media (min-width: 900px) {
+  .weeks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.week {
+  padding: calc(var(--space) * 4);
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.week h2 {
+  font-size: var(--text-lg);
+  margin-bottom: calc(var(--space) * 1);
+}
+
+.line {
+  margin: 0 0 calc(var(--space) * 3);
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 3);
+}
+
+.flags {
+  margin: calc(var(--space) * 3) 0 0;
+  padding-left: calc(var(--space) * 4);
+}
