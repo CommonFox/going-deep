@@ -154,7 +154,7 @@ export function Stats() {
 
   return (
     <div className={styles.page}>
-      <h1>Stats</h1>
+      <h1>Season stats</h1>
       <p className="mono caption">
         {season != null ? `${season} regular season` : 'Season stats'} · from nflverse, Next Gen Stats and Pro Football Reference
       </p>
