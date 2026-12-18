@@ -1,0 +1,89 @@
+.page {
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(var(--space) * 3) calc(var(--space) * 5);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 1.5);
+}
+
+.chip,
+.button,
+.input {
+  background: var(--bg-muted);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: calc(var(--space) * 1.5) calc(var(--space) * 3);
+}
+
+.chip,
+.button {
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.search {
+  min-width: 0;
+  flex: 1 1 calc(var(--space) * 50);
+  max-width: calc(var(--space) * 90);
+}
+
+.input {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+}
+
+.status {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.tag {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.tag[data-tag='mine'] {
+  color: var(--accent);
+}
+
+.tag[data-tag='free_agent'] {
+  color: var(--good);
+}
+
+/* 9 columns need more than the 481-900px the page has; scrolling here keeps the page itself from
+   scrolling sideways. */
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* Without this the cells wrap inside the narrowed table instead of letting the container scroll.
+   Below 480px DataTable stacks each row as a card, where wrapping is wanted. */
+@media (min-width: 481px) {
+  .tableScroll th,
+  .tableScroll td {
+    white-space: nowrap;
+  }
+}

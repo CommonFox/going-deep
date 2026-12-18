@@ -117,6 +117,9 @@ run src.gold.weekly_projections
 # both rank kickers on it.
 run src.gold.kicker_punter_weekly
 run src.gold.ros_points
+# trade_value (trade epic #113, first child) prices ros_points over each position's replacement
+# level, so it needs ros_points, draft_board (team) and game_environment (games left).
+run src.gold.trade_value
 run src.gold.waiver_rankings
 # waiver_bid_history (faab-history, #110) reads waiver_rankings for the players to price and
 # ros_points/draft_board for placing past claims, so it runs right after waiver_rankings.
