@@ -7,6 +7,7 @@ import { WeeklyRankings } from './WeeklyRankings'
 import { ScheduleStrength } from './ScheduleStrength'
 import { StatProjections } from './StatProjections'
 import { RosRankings } from './RosRankings'
+import { Streamers } from './Streamers'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -78,6 +79,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'rest-of-season',
     weekly: false,
     component: RosRankings,
+  },
+  {
+    path: '/streamers',
+    title: 'Streamers',
+    description: 'Kickers, defenses and punters for the next three weeks, with averages and roster tags.',
+    section: 'this-week',
+    weekly: true,
+    component: Streamers,
   },
   {
     path: '/kitchen-sink',

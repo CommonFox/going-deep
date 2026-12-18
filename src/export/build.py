@@ -75,7 +75,14 @@ _TABLE_SORT_BY = {
     # never null here (it comes from `ros_points`), `player_name` breaks no ties but keeps the
     # shape the other player tables use.
     "trade_value": ["player_id", "player_name"],
+    # Streamers page: one file per as-of week, every target week of every K/DST/P inside it.
+    "streamer_projections": ["position", "player_id", "target_week"],
 }
+
+# Tables whose files are keyed by something other than the (league_key, season, week) default.
+# `streamer_projections` has no `week` column: its `as_of_week` is the file's week, so the file
+# name and manifest entry read like every other table's while `target_week` stays a row field.
+_TABLE_KEY_COLUMNS = {"streamer_projections": ["league_key", "season", "as_of_week"]}
 
 
 def _write_json(path: Path, payload) -> None:
@@ -146,7 +153,8 @@ def build_export() -> None:
         frame = q(f"SELECT * FROM {table}")
         table_rows = 0
         file_count = 0
-        for (league_key, season, week), group in partition_by_key(frame, _KEY_COLUMNS).items():
+        key_columns = _TABLE_KEY_COLUMNS.get(table, _KEY_COLUMNS)
+        for (league_key, season, week), group in partition_by_key(frame, key_columns).items():
             rows = to_json_rows(group, sort_by)
             path = EXPORT_PATH / table / league_key / f"{season}-{week}.json"
             _write_json(path, rows)
