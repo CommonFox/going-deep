@@ -1,6 +1,6 @@
 /** Helpers shared by the Weekly and Rest-of-Season Rankings pages: tie-sharing ranks and the Mine / waiver sets a roster tag reads. */
 
-import { fetchExportFile, tableFilePath } from './exportFetch'
+import { fetchTable } from './exportFetch'
 import { isAvailable, type Manifest } from './manifest'
 import type { OptimalLineupRow, WaiverRankingRow } from './fixtures'
 import type { BenchRow } from './lineupColumns'
@@ -26,13 +26,15 @@ export function rankByScore<T>(
 }
 
 /** The player ids on my roster (lineup plus bench) and each waiver-listed player's availability,
- * read at `key`'s (league, season, week). A table with no file at that key reads as empty. */
+ * read at `key`'s (league, season, week). `waivers` is null when no waiver file is listed for
+ * that key, which a roster tag reads as Unknown; lineup and bench with no file read as empty. */
 export async function fetchRosterTagInputs(
   manifest: Manifest,
   key: { league_key: string; season: number; week: number },
-): Promise<{ mine: Set<string>; waivers: Map<string, Availability> }> {
+): Promise<{ mine: Set<string>; waivers: Map<string, Availability> | null }> {
   const fetchIfAvailable = <T,>(table: string): Promise<T[]> =>
-    isAvailable(manifest, table, key) ? fetchExportFile<T[]>(tableFilePath(table, key)) : Promise.resolve([])
+    isAvailable(manifest, table, key) ? fetchTable<T[]>(manifest, table, key) : Promise.resolve([])
+  const hasWaivers = isAvailable(manifest, 'waiver_rankings', key)
   const [lineup, bench, waiverRows] = await Promise.all([
     fetchIfAvailable<OptimalLineupRow>('optimal_lineup'),
     fetchIfAvailable<BenchRow>('optimal_lineup_bench'),
@@ -40,6 +42,7 @@ export async function fetchRosterTagInputs(
   ])
   const mine = new Set<string>()
   for (const entry of [...lineup, ...bench]) if (entry.player_id) mine.add(entry.player_id)
+  if (!hasWaivers) return { mine, waivers: null }
   const waivers = new Map<string, Availability>()
   for (const entry of waiverRows) if (entry.player_id) waivers.set(entry.player_id, entry.availability)
   return { mine, waivers }

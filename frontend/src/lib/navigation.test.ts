@@ -23,7 +23,7 @@
  *
  * Card week (`weekLabel`):
  * 11. A weekly tool with a known week reads "Week 15"; a non-weekly tool reads nothing; a weekly
- *     tool with no week known (current_week.json missing the league) reads nothing, never
+ *     tool with no week known (manifest naming no week for the league) reads nothing, never
  *     "Week undefined".
  *
  * Registry integrity (the real `TOOLS`/`SECTIONS`):

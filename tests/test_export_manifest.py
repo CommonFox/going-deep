@@ -7,13 +7,21 @@ warehouse, no file I/O — those belong to the runnable edge in `src/export/buil
 
 import numpy as np
 
-from src.export.manifest import build_manifest
+from src.export.manifest import build_manifest, generation_id
+
+EXTRA = {
+    "commit": "abc1234",
+    "tables": ["optimal_lineup"],
+    "current_week": [{"league_key": "sleeper", "season": 2026, "week": 2}],
+}
 
 
 # 7. schema_version and built_at pass through unchanged — the manifest doesn't own either value,
 #    it just carries what the build tells it.
 def test_schema_version_and_built_at_pass_through_unchanged():
-    manifest = build_manifest(available=[], schema_version=3, built_at="2026-09-17T12:00:00+00:00")
+    manifest = build_manifest(
+        available=[], schema_version=3, built_at="2026-09-17T12:00:00+00:00", **EXTRA
+    )
 
     assert manifest["schema_version"] == 3
     assert manifest["built_at"] == "2026-09-17T12:00:00+00:00"
@@ -29,6 +37,7 @@ def test_available_has_one_entry_per_combination_with_native_int_types():
         ],
         schema_version=1,
         built_at="2026-09-17T12:00:00+00:00",
+        **EXTRA,
     )
 
     entry = manifest["available"][0]
@@ -49,6 +58,7 @@ def test_available_is_sorted_by_table_league_season_week():
         ],
         schema_version=1,
         built_at="2026-09-17T12:00:00+00:00",
+        **EXTRA,
     )
 
     ordered = [(e["table"], e["league_key"], e["season"], e["week"]) for e in manifest["available"]]
@@ -57,3 +67,25 @@ def test_available_is_sorted_by_table_league_season_week():
         ("optimal_lineup", "espn", 2026, 3),
         ("waiver_rankings", "sleeper", 2026, 2),
     ]
+
+
+# 10. The generation id is the build time and the commit, so two builds never share a generation
+#     path and the id is safe inside a blob pathname.
+def test_generation_id_is_built_at_and_commit():
+    assert generation_id("2026-09-17T12:00:00+00:00", "abc1234") == "20260917T120000Z-abc1234"
+
+
+# 11. The manifest is the pointer: it names its generation, commit, expected tables and each
+#     league's current week, so a page builds every path from this one document.
+def test_manifest_names_generation_commit_tables_and_current_week():
+    manifest = build_manifest(
+        available=[], schema_version=1, built_at="2026-09-17T12:00:00+00:00",
+        commit="abc1234",
+        tables=["waiver_rankings", "optimal_lineup"],
+        current_week=[{"league_key": "sleeper", "season": 2026, "week": 2}],
+    )
+
+    assert manifest["generation"] == "20260917T120000Z-abc1234"
+    assert manifest["commit"] == "abc1234"
+    assert manifest["tables"] == ["optimal_lineup", "waiver_rankings"]
+    assert manifest["current_week"] == [{"league_key": "sleeper", "season": 2026, "week": 2}]

@@ -6,7 +6,13 @@
  * The URL differs by build (#130). `npm run dev`'s Vite plugin (vite.config.ts) serves
  * `data/export/` straight off disk at the file's own path, so a dev build fetches it directly. A
  * production build has no local warehouse to read — `api/data.ts` proxies to the private Vercel
- * Blob store instead, which is why only that build prefixes the request through it. */
+ * Blob store instead, which is why only that build prefixes the request through it.
+ *
+ * Only `manifest.json` lives at the store's root. Every table file is published under
+ * `generations/<id>/`, so a table file is fetched through `fetchTable`, which takes the manifest
+ * and so can only name a path of the generation that manifest points to. */
+
+import type { Manifest } from './manifest'
 
 export async function fetchExportFile<T>(path: string): Promise<T> {
   const url = import.meta.env.PROD ? `/api/data?pathname=${encodeURIComponent(path)}` : `/${path}`
@@ -17,13 +23,23 @@ export async function fetchExportFile<T>(path: string): Promise<T> {
   return response.json()
 }
 
-/** The `<table>/<league_key>/<season>-<week>.json` key scheme settled in #125 §2, for the
- * week-scoped tables (`optimal_lineup`, `optimal_lineup_bench`, `waiver_rankings`). Takes the key
- * as one `{league_key, season, week}` triple — the shape `AvailableEntry`/`CurrentWeekEntry`
- * already carry — rather than three positional args a caller could transpose. */
-export function tableFilePath(
+/** The `<table>/<league_key>/<season>-<week>.json` key scheme settled in #125 §2, under the
+ * manifest's generation when published (`prod`) and flat off disk in development, where
+ * `data/export/` holds one build. */
+export function exportPath(
+  manifest: Manifest,
   table: string,
   key: { league_key: string; season: number; week: number },
+  prod: boolean = import.meta.env.PROD,
 ): string {
-  return `${table}/${key.league_key}/${key.season}-${key.week}.json`
+  const relative = `${table}/${key.league_key}/${key.season}-${key.week}.json`
+  return prod ? `generations/${manifest.generation}/${relative}` : relative
+}
+
+export function fetchTable<T>(
+  manifest: Manifest,
+  table: string,
+  key: { league_key: string; season: number; week: number },
+): Promise<T> {
+  return fetchExportFile<T>(exportPath(manifest, table, key))
 }

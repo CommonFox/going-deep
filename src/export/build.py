@@ -14,19 +14,18 @@ been rebuilt, so the export can never drift from the warehouse that produced it.
 Only exports the tables an existing page actually reads for its rendered data today — see #125's
 spike and #126's own scope rule. `my_roster` and `weekly_projections` go in a follow-up once a page
 needs them, not preemptively. `ros_points` now reaches the SPA as columns of `trade_value`, which
-the Rest-of-Season Rankings page reads. Two exceptions: `current_week.json` is not a
-warehouse table, but a value the lineup-optimizer page (#128) needs and `schedules` alone can't
-give it without a live query — see `current_week.py`; and the trade-tool exports (`league_rosters`,
+the Rest-of-Season Rankings page reads. One exception: the trade-tool exports (`league_rosters`,
 `team_positional_strength`, `trade_inputs`, `trade_suggestions`, #113) are written ahead of the Trades page that will
 read them, because the trade epic's plan builds the data first.
 """
 
 import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
 from src import console
-from src.export.current_week import resolve_current_week
+from src.export.current_week import current_week_entries
 from src.export.manifest import build_manifest
 from src.export.shape import partition_by_key, to_json_rows
 from src.export.trade_inputs import (
@@ -39,8 +38,10 @@ from src.query import q
 EXPORT_PATH = Path("data/export")
 
 # Bumped on any breaking shape change, so the SPA can refuse to render a mismatch rather than
-# silently showing blanks — the #125 spike's freshness-contract answer.
-SCHEMA_VERSION = 1
+# silently showing blanks — the #125 spike's freshness-contract answer. 2: the manifest names its
+# generation and carries each league's current week (`current_week.json` is gone), and published
+# paths sit under `generations/<id>/`.
+SCHEMA_VERSION = 2
 
 _KEY_COLUMNS = ["league_key", "season", "week"]
 
@@ -170,22 +171,14 @@ def _trade_suggestions_files() -> list[tuple[Path, str, dict]]:
     return files
 
 
-def _current_week_entries(today: str) -> list[dict]:
-    """One `{league_key, season, week}` entry per league in `league_settings`, `week` resolved by
-    `resolve_current_week` against that league's own season. UTC rather than local time, matching
-    every other build-time value in this module — the freshness contract is already build-relative,
-    not clock-relative, so this doesn't introduce a new notion of "now"."""
-    league_settings = q("SELECT DISTINCT league_key, season FROM league_settings")
-    entries = []
-    for _, row in league_settings.iterrows():
-        league_key, season = row["league_key"], int(row["season"])
-        weeks = q(
-            "SELECT week, MAX(gameday) AS ends FROM schedules WHERE season = ? GROUP BY week",
-            [season],
+def _git_commit() -> str:
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True,
         )
-        week = resolve_current_week(weeks, today)
-        entries.append({"league_key": league_key, "season": season, "week": week})
-    return sorted(entries, key=lambda entry: (entry["league_key"], entry["season"]))
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "nogit"
 
 
 def write_table(table: str, frame) -> list[dict]:
@@ -216,6 +209,8 @@ def write_table(table: str, frame) -> list[dict]:
 
 def build_export() -> None:
     available = []
+    # Folded into manifest.json at schema 2; a stale copy would be published beside it.
+    (EXPORT_PATH / "current_week.json").unlink(missing_ok=True)
 
     for table in _TABLE_SORT_BY:
         available += write_table(table, q(f"SELECT * FROM {table}"))
@@ -250,18 +245,20 @@ def build_export() -> None:
         "trade_suggestions", suggestion_packages, detail=f"across {len(suggestion_files)} files",
     )
 
+    tables = sorted({*_TABLE_SORT_BY, "trade_inputs", "trade_suggestions"})
+    # The one current week: the same `sleeper_nfl_state` row the gold models read, never a date.
+    state_week = int(q("SELECT week FROM sleeper_nfl_state").iloc[0, 0])
+    current_week = current_week_entries(
+        q("SELECT DISTINCT league_key, season FROM league_settings"), state_week,
+    )
     manifest = build_manifest(
         available, SCHEMA_VERSION, datetime.now(UTC).isoformat(timespec="seconds"),
+        commit=_git_commit(), tables=tables, current_week=current_week,
     )
     manifest_path = EXPORT_PATH / "manifest.json"
     _write_json(manifest_path, manifest)
     console.archived(manifest_path, len(available))
     console.table("export_manifest", len(available))
-
-    current_week = _current_week_entries(datetime.now(UTC).date().isoformat())
-    current_week_path = EXPORT_PATH / "current_week.json"
-    _write_json(current_week_path, current_week)
-    console.archived(current_week_path, len(current_week))
     console.table("current_week", len(current_week))
 
 

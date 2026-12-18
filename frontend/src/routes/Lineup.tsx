@@ -3,11 +3,10 @@
  * handling, same "no projection this week" distinction on the bench.
  *
  * Reads the static export (`optimal_lineup`, `optimal_lineup_bench`, `weekly_player_context`,
- * `current_week.json`) — this page has no manual week control of its own, same as the Streamlit
- * page it replaces. `leagueKey` is the one thing it takes from the shared platform toggle;
- * everything about "which week" comes from `current_week.json`, resolved at export time from
- * `schedules` (see `src/export/current_week.py`) since the export doesn't carry `schedules`
- * itself.
+ * and the manifest's `current_week`) — this page has no manual week control of its own, same as the
+ * Streamlit page it replaces. `leagueKey` is the one thing it takes from the shared platform toggle;
+ * everything about "which week" comes from the manifest, whose week is `sleeper_nfl_state`'s (see
+ * `src/export/current_week.py`).
  *
  * `weekly_player_context` (#161) backs a `DetailPanel` under every starter and bench row, collapsed
  * by default. It's fetched separately from `optimal_lineup`/`optimal_lineup_bench` and only when
@@ -53,9 +52,8 @@ import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
 import { lineupWarning } from '../lib/injuryStatus'
 import { getRowKey } from '../lib/rowKey'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { currentWeekFor, isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import {
   starterColumns,
   benchColumns,
@@ -110,7 +108,7 @@ type LineupState =
     }
 
 export function Lineup() {
-  const { leagueKey } = useLeague()
+  const { leagueKey, manifest } = useLeague()
   const [state, setState] = useState<LineupState>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   useEffect(() => {
@@ -118,8 +116,7 @@ export function Lineup() {
 
     async function load() {
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
-        const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
+        const current = currentWeekFor(manifest, leagueKey)
         if (!current) {
           throw new Error(`no current week published for league "${leagueKey}"`)
         }
@@ -141,13 +138,14 @@ export function Lineup() {
           return
         }
 
+        const hasBench = isAvailable(manifest, 'optimal_lineup_bench', current)
         const hasContext = isAvailable(manifest, 'weekly_player_context', current)
 
         const [lineup, bench, contextRows] = await Promise.all([
-          fetchExportFile<OptimalLineupRow[]>(tableFilePath('optimal_lineup', current)),
-          fetchExportFile<BenchRow[]>(tableFilePath('optimal_lineup_bench', current)),
+          fetchTable<OptimalLineupRow[]>(manifest, 'optimal_lineup', current),
+          hasBench ? fetchTable<BenchRow[]>(manifest, 'optimal_lineup_bench', current) : Promise.resolve<BenchRow[]>([]),
           hasContext
-            ? fetchExportFile<WeeklyPlayerContextRow[]>(tableFilePath('weekly_player_context', current))
+            ? fetchTable<WeeklyPlayerContextRow[]>(manifest, 'weekly_player_context', current)
             : Promise.resolve<WeeklyPlayerContextRow[]>([]),
         ])
         if (!cancelled) {
@@ -164,7 +162,7 @@ export function Lineup() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   if (state.status === 'loading') return <LoadingState label="Loading lineup…" />
   if (state.status === 'error') {

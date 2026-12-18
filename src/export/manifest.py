@@ -7,11 +7,25 @@ season, week) combinations actually have a file. `build_manifest` is pure — th
 `src/export/build.py` is what decides `built_at` and walks the warehouse to build `available`.
 """
 
+import re
 from typing import Any
 
 
+def generation_id(built_at: str, commit: str) -> str:
+    """The generation path segment for one build: its UTC time and the commit it was built at, so
+    two builds never share a path and the id carries nothing a blob pathname rejects."""
+    stamp = re.sub(r"[^0-9TZ]", "", built_at.replace("+00:00", "Z"))
+    return f"{stamp}-{commit}"
+
+
 def build_manifest(
-    available: list[dict[str, Any]], schema_version: int, built_at: str
+    available: list[dict[str, Any]],
+    schema_version: int,
+    built_at: str,
+    *,
+    commit: str,
+    tables: list[str],
+    current_week: list[dict[str, Any]],
 ) -> dict[str, Any]:
     """The manifest document for `available`, `schema_version` and `built_at` as given.
 
@@ -28,6 +42,10 @@ def build_manifest(
 
     return {
         "built_at": built_at,
+        "generation": generation_id(built_at, commit),
+        "commit": commit,
+        "tables": sorted(tables),
+        "current_week": current_week,
         "schema_version": schema_version,
         "available": normalized,
     }

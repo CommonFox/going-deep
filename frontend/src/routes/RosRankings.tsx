@@ -16,8 +16,8 @@ import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import { copyText, downloadCsv } from '../lib/csv'
 import { fetchRosterTagInputs } from '../lib/rankingShared'
 import { getRowKey } from '../lib/rowKey'
@@ -39,7 +39,7 @@ type State =
       sos: Map<string, ScheduleStrengthRow>
       sosLabel: string
       mine: Set<string>
-      waivers: Map<string, Availability>
+      waivers: Map<string, Availability> | null
       season: number
       week: number
     }
@@ -56,7 +56,7 @@ function one(value: number | null) {
 }
 
 export function RosRankings() {
-  const { leagueKey } = useLeague()
+  const { leagueKey, manifest } = useLeague()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [position, setPosition] = useState<string>('ALL')
@@ -69,18 +69,17 @@ export function RosRankings() {
     async function load() {
       setState({ status: 'loading' })
       try {
-        const manifest = await fetchManifest()
         const key = latestAvailable(manifest, 'trade_value', leagueKey)
         if (!key) {
           if (!cancelled) setState({ status: 'empty', leagueKey })
           return
         }
-        const rows = await fetchExportFile<TradeValueRow[]>(tableFilePath('trade_value', key))
+        const rows = await fetchTable<TradeValueRow[]>(manifest, 'trade_value', key)
         // Tag files are read at trade_value's own week: waiver_rankings is built at that week, so
         // reading the schedule's current week instead would tag every free agent as rostered.
         const { mine, waivers } = await fetchRosterTagInputs(manifest, key)
         const sosRows = isAvailable(manifest, 'schedule_strength', key)
-          ? await fetchExportFile<ScheduleStrengthRow[]>(tableFilePath('schedule_strength', key))
+          ? await fetchTable<ScheduleStrengthRow[]>(manifest, 'schedule_strength', key)
           : []
         const sos = scheduleStrengthLookup(sosRows)
         const sosLabel = sosHorizon(sosRows) === 'playoffs' ? 'fantasy playoff weeks' : 'rest of season'
@@ -97,7 +96,7 @@ export function RosRankings() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
   const sos = state.status === 'ready' ? state.sos : NO_SOS

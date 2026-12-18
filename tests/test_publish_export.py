@@ -1,0 +1,164 @@
+"""Publishing one complete generation — GOD-54 complete-export part.
+
+Readers must only ever see one complete build: every export file goes up under
+`generations/<id>/`, every upload is confirmed, and only then does the root `manifest.json`
+(the pointer) change. The blob store is a small in-memory stand-in for the four calls the real
+store adapter makes, with a switch to fail the Nth upload.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import sys
+
+import pytest
+
+sys.path.insert(0, "scripts")
+publish = importlib.import_module("publish_export")
+
+
+class FakeStore:
+    def __init__(self, fail_on_put: int | None = None, drop: str | None = None):
+        self.blobs: dict[str, bytes] = {}
+        self.put_log: list[str] = []
+        self.fail_on_put = fail_on_put
+        self.drop = drop
+
+    def put(self, pathname: str, data: bytes) -> None:
+        if self.fail_on_put is not None and len(self.put_log) + 1 == self.fail_on_put:
+            raise ConnectionError("upload failed")
+        self.put_log.append(pathname)
+        if pathname != self.drop:
+            self.blobs[pathname] = data
+
+    def size(self, pathname: str) -> int | None:
+        return len(self.blobs[pathname]) if pathname in self.blobs else None
+
+    def read(self, pathname: str) -> bytes | None:
+        return self.blobs.get(pathname)
+
+    def list(self, prefix: str) -> list[str]:
+        return sorted(name for name in self.blobs if name.startswith(prefix))
+
+    def delete(self, pathnames: list[str]) -> None:
+        for name in pathnames:
+            self.blobs.pop(name, None)
+
+
+def write_export(root, generation: str, lineup_marker: str = "x") -> dict[str, bytes]:
+    files = {
+        "manifest.json": json.dumps({"generation": generation, "schema_version": 1}),
+        "optimal_lineup/sleeper/2026-15.json": json.dumps([{"marker": lineup_marker}]),
+        "optimal_lineup_bench/sleeper/2026-15.json": json.dumps([{"marker": lineup_marker}]),
+        "trade_inputs/espn/2026-15.json": json.dumps({"marker": lineup_marker}),
+    }
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return {name: text.encode() for name, text in files.items()}
+
+
+def seed(store: FakeStore, generation: str) -> None:
+    store.blobs[f"generations/{generation}/optimal_lineup/sleeper/2026-15.json"] = b"old"
+    store.blobs["manifest.json"] = json.dumps({"generation": generation}).encode()
+
+
+def generations_in(store: FakeStore) -> set[str]:
+    return {name.split("/")[1] for name in store.blobs if name.startswith("generations/")}
+
+
+# 1. Every file goes up under the generation path and the root manifest is written last, so the
+#    pointer never names files that have not landed.
+def test_uploads_under_generation_path_and_writes_manifest_last(tmp_path):
+    files = write_export(tmp_path, "G2")
+    store = FakeStore()
+
+    count = publish.publish_export(tmp_path, store)
+
+    assert count == 3
+    assert store.put_log[-1] == "manifest.json"
+    assert sorted(store.put_log[:-1]) == [
+        "generations/G2/optimal_lineup/sleeper/2026-15.json",
+        "generations/G2/optimal_lineup_bench/sleeper/2026-15.json",
+        "generations/G2/trade_inputs/espn/2026-15.json",
+    ]
+    assert store.blobs["manifest.json"] == files["manifest.json"]
+
+
+# 2. A failure partway through the uploads leaves the root pointer on the old generation, and the
+#    old generation's files are untouched, so readers stay on the last complete build.
+def test_failed_upload_partway_leaves_pointer_on_old_generation(tmp_path):
+    write_export(tmp_path, "G2")
+    store = FakeStore(fail_on_put=2)
+    seed(store, "G1")
+    old_manifest = store.blobs["manifest.json"]
+
+    with pytest.raises(ConnectionError):
+        publish.publish_export(tmp_path, store)
+
+    assert store.blobs["manifest.json"] == old_manifest
+    assert store.blobs["generations/G1/optimal_lineup/sleeper/2026-15.json"] == b"old"
+
+
+# 3. An upload that reports success but is not in the store afterwards stops the publish before
+#    the pointer moves.
+def test_upload_that_did_not_land_stops_before_the_pointer_moves(tmp_path):
+    write_export(tmp_path, "G2")
+    store = FakeStore(drop="generations/G2/trade_inputs/espn/2026-15.json")
+    seed(store, "G1")
+    old_manifest = store.blobs["manifest.json"]
+
+    with pytest.raises(RuntimeError, match="trade_inputs"):
+        publish.publish_export(tmp_path, store)
+
+    assert store.blobs["manifest.json"] == old_manifest
+
+
+# 4. After a switch the previous generation stays and anything older, including the leftovers of
+#    an earlier failed publish, is deleted.
+def test_keeps_previous_generation_and_deletes_older_ones(tmp_path):
+    write_export(tmp_path, "G3")
+    store = FakeStore()
+    seed(store, "G2")
+    store.blobs["generations/G1/optimal_lineup/sleeper/2026-15.json"] = b"older"
+    store.blobs["generations/G0-orphan/optimal_lineup/sleeper/2026-15.json"] = b"orphan"
+
+    publish.publish_export(tmp_path, store)
+
+    assert generations_in(store) == {"G2", "G3"}
+
+
+# 5. With no pointer in the store yet, only the new generation is kept.
+def test_first_publish_keeps_only_the_new_generation(tmp_path):
+    write_export(tmp_path, "G1")
+    store = FakeStore()
+    store.blobs["generations/stray/x.json"] = b"stray"
+
+    publish.publish_export(tmp_path, store)
+
+    assert generations_in(store) == {"G1"}
+
+
+# 6. Publishing a generation that is already the pointer deletes nothing it still serves.
+def test_republishing_the_current_generation_keeps_it(tmp_path):
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    seed(store, "G2")
+
+    publish.publish_export(tmp_path, store)
+
+    assert generations_in(store) == {"G2"}
+
+
+# 7. Files outside the generation, such as blobs the previous flat layout left at the root, are
+#    never deleted: a deployed page of the older build still reads them until it is replaced.
+def test_flat_layout_blobs_are_left_alone(tmp_path):
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    store.blobs["optimal_lineup/sleeper/2026-15.json"] = b"flat"
+
+    publish.publish_export(tmp_path, store)
+
+    assert store.blobs["optimal_lineup/sleeper/2026-15.json"] == b"flat"

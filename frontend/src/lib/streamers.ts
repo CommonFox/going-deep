@@ -154,9 +154,8 @@ export function latestTableWeek(manifest: Manifest, table: string, leagueKey: st
   return weeks.length === 0 ? null : Math.max(...weeks)
 }
 
-/** The newest as-of week the export holds streamer rows for. Not `current_week.json`'s week: that is
- * derived from game dates, while the table is built for Sleeper's own current week, and the two can
- * differ for a day or two around a Monday night game. The table's windows are relative to its own
+/** The newest as-of week the export holds streamer rows for. Not the manifest's current week: the table is
+ * cut at a past build's as-of week, which can trail it when the table was not rebuilt. The table's windows are relative to its own
  * as-of week, so it is the one to label the page with. */
 export function latestStreamerWeek(manifest: Manifest, leagueKey: string, season: number): number | null {
   return latestTableWeek(manifest, 'streamer_projections', leagueKey, season)

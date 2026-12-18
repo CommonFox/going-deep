@@ -15,9 +15,8 @@ import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { currentWeekFor, isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import { getRowKey } from '../lib/rowKey'
 import type { OptimalLineupRow } from '../lib/fixtures'
 import type { BenchRow } from '../lib/lineupColumns'
@@ -62,7 +61,7 @@ function cellSort(cell: WeekCell): number | null {
 }
 
 export function Streamers() {
-  const { leagueKey } = useLeague()
+  const { leagueKey, manifest } = useLeague()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [position, setPosition] = useState<string>('ALL')
@@ -73,13 +72,12 @@ export function Streamers() {
     async function load() {
       setState({ status: 'loading' })
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
-        const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
+        const current = currentWeekFor(manifest, leagueKey)
         if (!current) throw new Error(`no current week published for league "${leagueKey}"`)
 
         const fetchIfAvailable = <T,>(table: string, key = current): Promise<T[]> =>
           isAvailable(manifest, table, key)
-            ? fetchExportFile<T[]>(tableFilePath(table, key))
+            ? fetchTable<T[]>(manifest, table, key)
             : Promise.resolve([])
 
         const asOfWeek = latestStreamerWeek(manifest, leagueKey, current.season)
@@ -112,7 +110,7 @@ export function Streamers() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
   const week = state.status === 'ready' ? state.week : 0

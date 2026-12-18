@@ -2,7 +2,7 @@
  * sortable table of every player projected this week.
  *
  * Reads only exports that already exist: `weekly_player_context` for the current (league, season,
- * week) from `current_week.json`, plus `optimal_lineup`/`optimal_lineup_bench` ("Mine") and
+ * week) from the manifest's `current_week`, plus `optimal_lineup`/`optimal_lineup_bench` ("Mine") and
  * `waiver_rankings` ("Free agent"/"On waivers") for the roster tag. The platform toggle picks the
  * league's data; every league ranks on Sleeper's projection, like Lineup. No format buttons here. Rank and tier only: no start/sit verdict (roadmap
  * #136), and "defense vs. position", never "matchup" (CONTEXT.md). */
@@ -17,9 +17,8 @@ import { DetailPanel } from '../components/DetailPanel/DetailPanel'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { currentWeekFor, isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import { fetchRosterTagInputs } from '../lib/rankingShared'
 import { getRowKey } from '../lib/rowKey'
 import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
@@ -48,7 +47,7 @@ type State =
       status: 'ready'
       rows: WeeklyPlayerContextRow[]
       mine: Set<string>
-      waivers: Map<string, Availability>
+      waivers: Map<string, Availability> | null
       season: number
       week: number
     }
@@ -98,7 +97,7 @@ function GameCard({ game, selected, onSelect }: { game: Game; selected: boolean;
 }
 
 export function WeeklyRankings() {
-  const { leagueKey } = useLeague()
+  const { leagueKey, manifest } = useLeague()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [position, setPosition] = useState<string>('ALL')
@@ -113,13 +112,12 @@ export function WeeklyRankings() {
     async function load() {
       setState({ status: 'loading' })
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
-        const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
+        const current = currentWeekFor(manifest, leagueKey)
         if (!current) throw new Error(`no current week published for league "${leagueKey}"`)
 
         const fetchIfAvailable = <T,>(table: string): Promise<T[]> =>
           isAvailable(manifest, table, current)
-            ? fetchExportFile<T[]>(tableFilePath(table, current))
+            ? fetchTable<T[]>(manifest, table, current)
             : Promise.resolve([])
 
         const [rows, { mine, waivers }] = await Promise.all([
@@ -141,7 +139,7 @@ export function WeeklyRankings() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
   const games = useMemo(() => buildGames(rows), [rows])

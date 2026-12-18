@@ -5,6 +5,7 @@ import { LeagueProvider } from './state/LeagueContext'
 import { fetchManifest, type Manifest } from './lib/manifest'
 import { LoadingState } from './components/LoadingState/LoadingState'
 import { ErrorState } from './components/ErrorState/ErrorState'
+import { PublishedGate } from './components/PublishedGate/PublishedGate'
 import { Home } from './routes/Home'
 import { Hub } from './routes/Hub'
 import { SECTIONS, TOOLS } from './routes/registry'
@@ -53,7 +54,15 @@ export function App() {
               <Route key={section.id} path={section.path} element={<Hub section={section} />} />
             ))}
             {TOOLS.map((tool) => (
-              <Route key={tool.path} path={tool.path} element={<tool.component />} />
+              <Route
+                key={tool.path}
+                path={tool.path}
+                element={
+                  <PublishedGate table={tool.table} title={tool.title}>
+                    <tool.component />
+                  </PublishedGate>
+                }
+              />
             ))}
           </Route>
         </Routes>

@@ -1,66 +1,39 @@
-"""Current-week resolution for the export step — issue #128, under the front-end-rebuild epic
-(#111).
-
-Ported from `src.web.pages.lineup_optimizer._current_week`: the earliest week whose games aren't
-finished yet is "current" to a drafter setting a lineup today, not the warehouse's last-built
-week. `resolve_current_week` is pure — a per-week frame and a date string in, an int out — so the
-rule is checkable without a clock or a warehouse, unlike the Streamlit page's `date.today()` call.
+"""One current week for the export — GOD-54 complete-export part. The manifest's per-league current
+week and the warehouse models keyed on `sleeper_nfl_state` (waiver_rankings, streamers,
+trade_value, league_rosters, ros_points) must read the same value, so the export takes
+`sleeper_nfl_state.week` instead of working its own out from a UTC date and `schedules`.
 """
 
 import pandas as pd
 
-from src.export.current_week import resolve_current_week
+from src.export.current_week import current_week_entries
+
+LEAGUES = pd.DataFrame({
+    "league_key": ["sleeper", "espn"],
+    "season": [2026, 2026],
+})
 
 
-# 1. Some weeks have already finished (`ends` before `today`), some haven't — the earliest
-#    unfinished week is "current", not the earliest week overall.
-def test_returns_earliest_week_whose_games_are_not_finished():
-    weeks = pd.DataFrame({
-        "week": [1, 2, 3],
-        "ends": ["2026-09-14", "2026-09-21", "2026-09-28"],
-    })
-
-    assert resolve_current_week(weeks, today="2026-09-18") == 2
+# 1. Every league gets the state's week, with its own league_key and season.
+def test_every_league_gets_the_nfl_state_week():
+    assert current_week_entries(LEAGUES, state_week=15) == [
+        {"league_key": "espn", "season": 2026, "week": 15},
+        {"league_key": "sleeper", "season": 2026, "week": 15},
+    ]
 
 
-# 2. Every week has already finished — the season is over, so the last week is "current" rather
-#    than nothing at all, mirroring `_current_week`'s own fallback.
-def test_returns_last_week_when_season_already_over():
-    weeks = pd.DataFrame({
-        "week": [1, 2, 3],
-        "ends": ["2026-09-14", "2026-09-21", "2026-09-28"],
-    })
+# 2. Monday night after 5 PM Mountain is already Tuesday in UTC. The old rule (earliest week whose
+#    last game date has not passed a UTC date) moved to week 16 at that moment while the
+#    sleeper_nfl_state-keyed models stayed on week 15. The entries take no date at all, so they
+#    stay on the state's week 15 however late it is.
+def test_monday_night_agrees_with_the_state_week_the_models_use():
+    entries = current_week_entries(LEAGUES, state_week=15)
 
-    assert resolve_current_week(weeks, today="2027-01-01") == 3
-
-
-# 3. Every week is still upcoming — the season hasn't started, so the first week is "current".
-def test_returns_first_week_when_today_is_before_season_start():
-    weeks = pd.DataFrame({
-        "week": [1, 2, 3],
-        "ends": ["2026-09-14", "2026-09-21", "2026-09-28"],
-    })
-
-    assert resolve_current_week(weeks, today="2026-08-01") == 1
+    assert {entry["week"] for entry in entries} == {15}
 
 
-# 4. A week whose `ends` is exactly `today` still counts as upcoming (`>=`, not `>`) — the last
-#    day of a week's games is still "current", not yet past.
-def test_boundary_today_equal_to_ends_counts_as_upcoming():
-    weeks = pd.DataFrame({
-        "week": [1, 2],
-        "ends": ["2026-09-14", "2026-09-21"],
-    })
+# 3. numpy values straight from a DataFrame come out as plain ints, so json.dumps accepts them.
+def test_values_are_plain_ints():
+    entries = current_week_entries(LEAGUES, state_week=pd.Series([15]).iloc[0])
 
-    assert resolve_current_week(weeks, today="2026-09-21") == 2
-
-
-# 5. Row order in `weeks` doesn't matter — the function reasons about week numbers via min/max,
-#    not positionally, so a frame that didn't come out of `ORDER BY week` still resolves correctly.
-def test_row_order_does_not_affect_the_result():
-    weeks = pd.DataFrame({
-        "week": [3, 1, 2],
-        "ends": ["2026-09-28", "2026-09-14", "2026-09-21"],
-    })
-
-    assert resolve_current_week(weeks, today="2026-09-18") == 2
+    assert all(type(entry["week"]) is int and type(entry["season"]) is int for entry in entries)

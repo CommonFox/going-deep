@@ -56,6 +56,7 @@ import {
   projectionFor,
   rankingsCsv,
   availablePositionChips,
+  ROSTER_TAG_LABELS,
   rosterTag,
   searchPlayers,
   toggleCompare,
@@ -332,6 +333,12 @@ describe('rosterTag', () => {
     expect(rosterTag('elsewhere', 'TE', mine, waivers)).toBe('rostered')
   })
 
+  it('reads Unknown, not Rostered, for a player outside my lineup when no waiver file exists', () => {
+    expect(rosterTag('elsewhere', 'TE', mine, null)).toBe('unknown')
+    expect(rosterTag('mine1', 'WR', mine, null)).toBe('mine')
+    expect(ROSTER_TAG_LABELS.unknown).toBe('Unknown')
+  })
+
   it('is unknown for a K, DST or P not on my roster, but still Mine when it is (15)', () => {
     for (const position of ['K', 'DST', 'P']) {
       expect(rosterTag('elsewhere', position, mine, waivers)).toBeNull()
@@ -341,6 +348,13 @@ describe('rosterTag', () => {
 })
 
 describe('rankingsCsv', () => {
+  it('writes Unknown in the Roster column when there is no waiver data', () => {
+    const rows = [row({ player_id: 'a', player_name: 'A', position: 'WR' })]
+    const tags = new Map([['a', rosterTag('a', 'WR', new Set(), null)]])
+    const csv = rankingsCsv(rows, new Map([['a', 1]]), tags)
+    expect(csv.split('\n')[1].split(',').at(-1)).toBe('Unknown')
+  })
+
   it('writes a header and one escaped line per row in order, null cells empty (16)', () => {
     const rows = [
       row({

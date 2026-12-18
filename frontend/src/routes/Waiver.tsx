@@ -8,7 +8,7 @@
  * week", descending) so the table opens already sorted rather than in export order.
  *
  * `waiver_rankings` is already scoped to each league's own current week at build time (see the
- * gold table's own docstring), so unlike `/lineup` this page needs no `current_week.json` lookup —
+ * gold table's own docstring), so unlike `/lineup` this page needs no current-week lookup —
  * the manifest's `available` entries for this table already name the one (season, week) file each
  * league has.
  *
@@ -28,8 +28,8 @@ import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
 import { getRowKey } from '../lib/rowKey'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import { waiverColumns, withBidHistory } from '../lib/waiverColumns'
 import { bidHistoryKey, bidHistorySection } from '../lib/bidHistory'
 import { buildDetailSections } from '../lib/playerDetail'
@@ -62,7 +62,7 @@ type WaiverState =
     }
 
 export function Waiver() {
-  const { leagueKey } = useLeague()
+  const { leagueKey, manifest } = useLeague()
   const [state, setState] = useState<WaiverState>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [positions, setPositions] = useState<string[]>(POSITIONS)
@@ -74,7 +74,6 @@ export function Waiver() {
     async function load() {
       setState({ status: 'loading' })
       try {
-        const manifest = await fetchManifest()
         // The manifest's `available` list answers "does this file exist" so this never has to
         // probe with a fetch that 404s — the same rule `LeagueContext`'s leagueKeys list follows.
         const entry = manifest.available.find(
@@ -89,12 +88,12 @@ export function Waiver() {
         const hasBids = isAvailable(manifest, 'waiver_bid_history', entry)
 
         const [rows, contextRows, bidRows] = await Promise.all([
-          fetchExportFile<WaiverRankingRow[]>(tableFilePath('waiver_rankings', entry)),
+          fetchTable<WaiverRankingRow[]>(manifest, 'waiver_rankings', entry),
           hasContext
-            ? fetchExportFile<WeeklyPlayerContextRow[]>(tableFilePath('weekly_player_context', entry))
+            ? fetchTable<WeeklyPlayerContextRow[]>(manifest, 'weekly_player_context', entry)
             : Promise.resolve<WeeklyPlayerContextRow[]>([]),
           hasBids
-            ? fetchExportFile<WaiverBidHistoryRow[]>(tableFilePath('waiver_bid_history', entry))
+            ? fetchTable<WaiverBidHistoryRow[]>(manifest, 'waiver_bid_history', entry)
             : Promise.resolve<WaiverBidHistoryRow[] | null>(null),
         ])
         const context = new Map(contextRows.map((row) => [row.player_id, row]))
@@ -117,7 +116,7 @@ export function Waiver() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   const filtered = useMemo(() => {
     if (state.status !== 'ready') return []

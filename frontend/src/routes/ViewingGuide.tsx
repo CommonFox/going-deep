@@ -3,9 +3,9 @@
  * #181 extended it to show every platform's starters together per real-world game rather than
  * switching the platform toggle to check one league at a time.
  *
- * Reads the static export (`viewing_guide`, `viewing_guide_starters`, `current_week.json`) —
+ * Reads the static export (`viewing_guide`, `viewing_guide_starters`, the manifest's `current_week`) —
  * `viewing_guide` spans every week `optimal_lineup` does, so this page resolves "this week" from
- * `current_week.json`, exactly as `Lineup.tsx`'s own docstring explains for the identical reason.
+ * the manifest's `current_week`, exactly as `Lineup.tsx`'s own docstring explains for the identical reason.
  * Unlike `Lineup.tsx`/`Waiver.tsx`, this page fetches every league in `leagueKeys` — not just the
  * selected `leagueKey` — and merges them client-side with `combineViewingGuides` (see
  * `lib/viewingGuide.ts` for why that merge is safe: game-level facts are the same across leagues,
@@ -15,7 +15,7 @@
  * No file for the current week (a bye-heavy week can legitimately empty every window out) is
  * treated the same as a file with zero rows — both fall through to `groupByWindow([])`, which
  * still renders all five standard sections empty, never an error or a blank page. The same holds
- * per league now: a league missing its own `current_week.json` entry or `viewing_guide` file
+ * per league now: a league missing its own `current_week` entry or `viewing_guide` file
  * contributes zero games rather than failing the whole page — the other league's guide still
  * renders. Only if *no* league resolves at all does this surface as the error state, the same
  * "nothing to show at all" case the single-league version used to throw on.
@@ -30,9 +30,8 @@ import { useLeague } from '../state/LeagueContext'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
 import { getRowKey } from '../lib/rowKey'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { currentWeekFor, isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import { combineViewingGuides, groupByWindow, type CombinedGame, type LeagueViewingGuide } from '../lib/viewingGuide'
 import { platformLabel } from '../lib/platform'
 import type { ViewingGuideRow, ViewingGuideStarterRow } from '../lib/fixtures'
@@ -54,7 +53,7 @@ interface LeagueLoad extends LeagueViewingGuide {
 }
 
 export function ViewingGuide() {
-  const { leagueKeys } = useLeague()
+  const { leagueKeys, manifest } = useLeague()
   const [state, setState] = useState<ViewingGuideState>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
 
@@ -63,20 +62,18 @@ export function ViewingGuide() {
 
     async function load() {
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
-
         const perLeague: LeagueLoad[] = await Promise.all(
           leagueKeys.map(async (league_key) => {
-            const current = currentWeeks.find((entry) => entry.league_key === league_key)
+            const current = currentWeekFor(manifest, league_key)
             if (!current || !isAvailable(manifest, 'viewing_guide', current)) {
               return { league_key, season: null, week: null, games: [], starters: [] }
             }
 
             const hasStarters = isAvailable(manifest, 'viewing_guide_starters', current)
             const [games, starters] = await Promise.all([
-              fetchExportFile<ViewingGuideRow[]>(tableFilePath('viewing_guide', current)),
+              fetchTable<ViewingGuideRow[]>(manifest, 'viewing_guide', current),
               hasStarters
-                ? fetchExportFile<ViewingGuideStarterRow[]>(tableFilePath('viewing_guide_starters', current))
+                ? fetchTable<ViewingGuideStarterRow[]>(manifest, 'viewing_guide_starters', current)
                 : Promise.resolve<ViewingGuideStarterRow[]>([]),
             ])
             return { league_key, season: current.season, week: current.week, games, starters }
@@ -104,7 +101,7 @@ export function ViewingGuide() {
     return () => {
       cancelled = true
     }
-  }, [leagueKeys, retryToken])
+  }, [leagueKeys, manifest, retryToken])
 
   if (state.status === 'loading') return <LoadingState label="Loading viewing guide…" />
   if (state.status === 'error') {

@@ -14,6 +14,8 @@ import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
   component: ComponentType
+  /** The export table the page is built on; a build that never held it shows "not published yet". */
+  table?: string
 }
 
 /** The four hubs, in nav order. */
@@ -33,6 +35,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'my-league',
     weekly: true,
     component: Lineup,
+    table: 'optimal_lineup',
   },
   {
     path: '/waiver',
@@ -41,6 +44,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'my-league',
     weekly: true,
     component: Waiver,
+    table: 'waiver_rankings',
   },
   {
     path: '/matchup',
@@ -57,6 +61,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'my-league',
     weekly: true,
     component: ViewingGuide,
+    table: 'viewing_guide',
   },
   {
     path: '/weekly-rankings',
@@ -65,6 +70,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: WeeklyRankings,
+    table: 'weekly_player_context',
   },
   {
     path: '/schedule-strength',
@@ -73,6 +79,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'rest-of-season',
     weekly: true,
     component: ScheduleStrength,
+    table: 'schedule_strength',
   },
   {
     path: '/stat-projections',
@@ -81,6 +88,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: StatProjections,
+    table: 'weekly_stat_projections',
   },
   {
     path: '/ros-rankings',
@@ -89,6 +97,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'rest-of-season',
     weekly: false,
     component: RosRankings,
+    table: 'trade_value',
   },
   {
     path: '/streamers',
@@ -97,6 +106,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'this-week',
     weekly: true,
     component: Streamers,
+    table: 'streamer_projections',
   },
   {
     path: '/trades',
@@ -105,6 +115,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'rest-of-season',
     weekly: true,
     component: Trades,
+    table: 'trade_inputs',
   },
   {
     path: '/kitchen-sink',

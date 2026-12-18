@@ -22,7 +22,7 @@ export function availablePositionChips(rows: WeeklyPlayerContextRow[]): string[]
 export const FLEX_POSITIONS: readonly string[] = ['RB', 'WR', 'TE']
 export const MAX_COMPARE = 4
 
-export type RosterTag = 'mine' | 'free_agent' | 'on_waivers' | 'rostered'
+export type RosterTag = 'mine' | 'free_agent' | 'on_waivers' | 'rostered' | 'unknown'
 export type Availability = 'free_agent' | 'on_waivers'
 
 export interface GameSide {
@@ -164,15 +164,18 @@ export function overallRanks(rows: WeeklyPlayerContextRow[]): Map<string, number
 // about a kicker, defense or punter.
 const WAIVER_POSITIONS: readonly string[] = ['QB', 'RB', 'WR', 'TE']
 
-/** null means unknown: a K/DST/P not on my roster, whose availability no export carries. */
+/** null: a K/DST/P not on my roster, whose availability no export carries. 'unknown': no waiver
+ * file was published for the week (`waivers` null), so nothing says whether another team holds
+ * the player — guessing Rostered would be wrong for every free agent. */
 export function rosterTag(
   playerId: string,
   position: string,
   mine: Set<string>,
-  waivers: Map<string, Availability>,
+  waivers: Map<string, Availability> | null,
 ): RosterTag | null {
   if (mine.has(playerId)) return 'mine'
   if (!WAIVER_POSITIONS.includes(position)) return null
+  if (waivers == null) return 'unknown'
   return waivers.get(playerId) ?? 'rostered'
 }
 
@@ -181,6 +184,7 @@ export const ROSTER_TAG_LABELS: Record<RosterTag, string> = {
   free_agent: 'Free agent',
   on_waivers: 'On waivers',
   rostered: 'Rostered',
+  unknown: 'Unknown',
 }
 
 export function rankingsCsv(

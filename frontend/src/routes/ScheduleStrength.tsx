@@ -1,7 +1,7 @@
 /** Schedule Strength — for every NFL team and position, how much its remaining opponents have
  * allowed that position, rest of season and playoff weeks shown apart.
  *
- * Reads only `schedule_strength` for the current (league, season, week) from `current_week.json`.
+ * Reads only `schedule_strength` for the current (league, season, week) from the manifest's `current_week`.
  * Display only: `defense_vs_position` was ruled display-only (#132), so the page says what defenses
  * have allowed and never calls a schedule good or bad to start on. Rank 1 is the most allowed. */
 
@@ -12,9 +12,8 @@ import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { currentWeekFor, isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import { platformLabel } from '../lib/platform'
 import {
   POSITIONS,
@@ -45,7 +44,7 @@ function unknown(text = '—') {
 }
 
 export function ScheduleStrength() {
-  const { leagueKey } = useLeague()
+  const { leagueKey, manifest } = useLeague()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [chosen, setChosen] = useState<Horizon | null>(null)
@@ -56,12 +55,11 @@ export function ScheduleStrength() {
     async function load() {
       setState({ status: 'loading' })
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
-        const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
+        const current = currentWeekFor(manifest, leagueKey)
         if (!current) throw new Error(`no current week published for league "${leagueKey}"`)
 
         const rows = isAvailable(manifest, 'schedule_strength', current)
-          ? await fetchExportFile<ScheduleStrengthRow[]>(tableFilePath('schedule_strength', current))
+          ? await fetchTable<ScheduleStrengthRow[]>(manifest, 'schedule_strength', current)
           : []
         if (!cancelled) setState({ status: 'ready', rows, season: current.season, week: current.week })
       } catch (error) {
@@ -75,7 +73,7 @@ export function ScheduleStrength() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
   // Until a button is pressed, open on the stretch that has games: once the playoffs start no

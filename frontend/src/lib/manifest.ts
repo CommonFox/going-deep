@@ -1,7 +1,12 @@
 /** The export manifest contract settled in docs/export-format-spike.md (#125) and built by
  * src/export/manifest.py (#126): a `built_at` timestamp fetched with `cache: 'no-store'`, a
  * `schema_version` to refuse a mismatch, and `available` so the app never has to probe with a
- * failed fetch to know which (table, league, season, week) combinations exist. */
+ * failed fetch to know which (table, league, season, week) combinations exist.
+ *
+ * It is also the pointer to one complete build: `generation` names the folder every other file
+ * is read from, `tables` lists the tables that build was meant to hold, and `current_week` gives
+ * each league's week. The app reads it once (App.tsx) and every page builds its paths from that
+ * one copy, so no page can pair files of two builds. */
 
 import { fetchExportFile } from './exportFetch'
 
@@ -12,10 +17,36 @@ export interface AvailableEntry {
   week: number;
 }
 
+export interface CurrentWeekEntry {
+  league_key: string;
+  season: number;
+  week: number;
+}
+
 export interface Manifest {
   built_at: string;
   schema_version: number;
+  generation: string;
+  commit: string;
+  tables: string[];
+  current_week: CurrentWeekEntry[];
   available: AvailableEntry[];
+}
+
+/** The one manifest shape this build of the app can read; src/export/build.py's SCHEMA_VERSION. */
+export const SUPPORTED_SCHEMA_VERSION = 2;
+
+/** Returns `raw` as a Manifest, or throws naming the version mismatch so the app shows an error
+ * rather than blanks drawn from files of a shape it does not know. */
+export function parseManifest(raw: unknown): Manifest {
+  const version = (raw as { schema_version?: unknown } | null)?.schema_version;
+  if (version !== SUPPORTED_SCHEMA_VERSION) {
+    throw new Error(
+      `The published data uses schema version ${String(version)}, but this app reads version ` +
+        `${SUPPORTED_SCHEMA_VERSION}. Reload to get the matching app, or publish a matching export.`,
+    );
+  }
+  return raw as Manifest;
 }
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -42,7 +73,28 @@ export function stalenessWarning(
 }
 
 export async function fetchManifest(): Promise<Manifest> {
-  return fetchExportFile<Manifest>('manifest.json');
+  return parseManifest(await fetchExportFile<unknown>('manifest.json'));
+}
+
+/** A league's current week from the manifest, or undefined when the manifest names none. */
+export function currentWeekFor(manifest: Manifest, leagueKey: string): CurrentWeekEntry | undefined {
+  return manifest.current_week.find((entry) => entry.league_key === leagueKey);
+}
+
+/** Whether the build behind `manifest` was meant to hold `table` at all. False means that build
+ * predates the table, not that this week's file is missing: a page says so in its own words. */
+export function isPublished(manifest: Manifest, table: string): boolean {
+  return manifest.tables.includes(table);
+}
+
+/** What a page shows in place of itself when the build behind `manifest` never held its main
+ * table, or null when the page should render. */
+export function unpublishedMessage(manifest: Manifest, table: string, pageLabel: string): string | null {
+  return isPublished(manifest, table) ? null : notPublishedMessage(pageLabel);
+}
+
+export function notPublishedMessage(pageLabel: string): string {
+  return `${pageLabel} has not been published since this page shipped. It appears after the next data publish.`;
 }
 
 /** Whether `table`'s file for `key` is in the manifest's `available` list — the check a page makes

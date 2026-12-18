@@ -597,7 +597,15 @@ rebuild to the deployed site, and why.
    and the site stays on its last complete release. A failed weather fetch leaves that game's
    temperature blank rather than keeping an older forecast.
 2. `python scripts/publish_export.py` uploads `data/export/` to a private
-   [Vercel Blob](https://vercel.com/docs/vercel-blob) store, at the same relative paths. Deliberately
+   [Vercel Blob](https://vercel.com/docs/vercel-blob) store as one generation: every file goes under
+   `generations/<id>/` (the id is the build time and commit), each upload is confirmed, and only then
+   is the root `manifest.json` replaced. That manifest is the pointer — it names the generation,
+   commit, expected tables, `schema_version` and each league's current week, and every page builds
+   its paths from the one copy the app reads, so readers only ever see one complete build. A failed
+   upload leaves the old pointer. The previous generation is kept after a switch and older ones are
+   deleted (about two copies of the export stored). Deploy the frontend before publishing a new
+   `schema_version`: an older deployed app refuses a newer manifest. Blobs left at the store root by
+   the earlier flat layout are never touched and can be deleted by hand. Deliberately
    a separate step from (1): the export write has to stay local-only and reproducible from the raw
    archive alone, and handing the result to Vercel is a distinct, network-dependent action that can
    fail without threatening that. Requires `BLOB_READ_WRITE_TOKEN` (`.env.example`).

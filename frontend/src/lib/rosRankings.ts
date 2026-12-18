@@ -74,7 +74,7 @@ export function rosCsv(
 }
 
 /** The newest (season, week) file the manifest lists for `table` and `leagueKey`. The page reads
- * this rather than `current_week.json` because `trade_value` is cut at `sleeper_nfl_state`'s week,
+ * this rather than the manifest's current week because `trade_value` is cut at `sleeper_nfl_state`'s week,
  * which can differ from the schedule-resolved current week. */
 export function latestAvailable(
   manifest: Manifest,

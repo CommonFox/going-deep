@@ -28,6 +28,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { manifestPointer } from './fixtures'
 import { filterPlayers, latestAvailable, overallRanks, rosCsv, scheduleStrengthLookup, sosHorizon } from './rosRankings'
 import type { ScheduleStrengthRow } from './scheduleStrength'
 import type { TradeValueRow } from './fixtures'
@@ -128,7 +129,7 @@ describe('scheduleStrengthLookup', () => {
 
 describe('latestAvailable', () => {
   const manifest: Manifest = {
-    built_at: 'x', schema_version: 1,
+    built_at: 'x', schema_version: 2, ...manifestPointer,
     available: [
       { table: 'trade_value', league_key: 'sleeper', season: 2026, week: 3 },
       { table: 'trade_value', league_key: 'sleeper', season: 2026, week: 5 },

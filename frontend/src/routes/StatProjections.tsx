@@ -3,7 +3,7 @@
  * and CSV.
  *
  * Reads one export, `weekly_stat_projections`, for the current (league, season, week) from
- * `current_week.json`. The line is Sleeper's projection, identical in both leagues, so the
+ * the manifest's `current_week`. The line is Sleeper's projection, identical in both leagues, so the
  * platform toggle only picks which file is read. */
 
 import { opponentText } from '../lib/injuryStatus'
@@ -13,9 +13,8 @@ import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest, isAvailable } from '../lib/manifest'
-import { fetchCurrentWeek } from '../lib/currentWeek'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { currentWeekFor, isAvailable } from '../lib/manifest'
+import { fetchTable } from '../lib/exportFetch'
 import { copyText, downloadCsv as downloadCsvFile } from '../lib/csv'
 import { getRowKey } from '../lib/rowKey'
 import {
@@ -73,7 +72,7 @@ const COLUMNS: Column<StatProjectionRow>[] = [
 ]
 
 export function StatProjections() {
-  const { leagueKey } = useLeague()
+  const { leagueKey, manifest } = useLeague()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [position, setPosition] = useState('ALL')
@@ -87,13 +86,12 @@ export function StatProjections() {
     async function load() {
       setState({ status: 'loading' })
       try {
-        const [manifest, currentWeeks] = await Promise.all([fetchManifest(), fetchCurrentWeek()])
-        const current = currentWeeks.find((entry) => entry.league_key === leagueKey)
+        const current = currentWeekFor(manifest, leagueKey)
         if (!current) throw new Error(`no current week published for league "${leagueKey}"`)
 
         const available = isAvailable(manifest, 'weekly_stat_projections', current)
         const rows = available
-          ? await fetchExportFile<StatProjectionRow[]>(tableFilePath('weekly_stat_projections', current))
+          ? await fetchTable<StatProjectionRow[]>(manifest, 'weekly_stat_projections', current)
           : []
         if (!cancelled) setState({ status: 'ready', rows, season: current.season, week: current.week })
       } catch (error) {
@@ -107,7 +105,7 @@ export function StatProjections() {
     return () => {
       cancelled = true
     }
-  }, [leagueKey, retryToken])
+  }, [leagueKey, manifest, retryToken])
 
   // Ordered once here so the table (stable sort on implied total) and the CSV agree on ties.
   const rows = useMemo(() => (state.status === 'ready' ? orderStatRows(state.rows) : NO_ROWS), [state])

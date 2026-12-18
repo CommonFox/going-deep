@@ -21,7 +21,7 @@ import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
 import { isAvailable } from '../lib/manifest'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { fetchTable } from '../lib/exportFetch'
 import { latestAvailable } from '../lib/rosRankings'
 import type { OptimalLineupRow, TradeValueRow, WeeklyPlayerContextRow } from '../lib/fixtures'
 import { evaluateTrade } from '../lib/tradeEval'
@@ -56,15 +56,15 @@ async function load(manifest: ReturnType<typeof useLeague>['manifest'], leagueKe
   const key = latestAvailable(manifest, 'trade_inputs', leagueKey)
   if (!key) return { status: 'empty', message: `No trade data for ${leagueKey} yet.` }
   const fetchIfAvailable = async <T,>(table: string, at = key): Promise<T[]> =>
-    isAvailable(manifest, table, at) ? fetchExportFile<T[]>(tableFilePath(table, at)) : []
+    isAvailable(manifest, table, at) ? fetchTable<T[]>(manifest, table, at) : []
   const latest = (table: string) => latestAvailable(manifest, table, leagueKey)
   const valueKey = latest('trade_value')
   const contextKey = latest('weekly_player_context')
   const lineupKey = latest('optimal_lineup')
   const suggestionsKey = latest('trade_suggestions')
   const [suggestions, file, leagueRows, strength, values, context, lineup] = await Promise.all([
-    suggestionsKey ? fetchExportFile<SuggestionsFile>(tableFilePath('trade_suggestions', suggestionsKey)) : null,
-    fetchExportFile<TradeInputsFile>(tableFilePath('trade_inputs', key)),
+    suggestionsKey ? fetchTable<SuggestionsFile>(manifest, 'trade_suggestions', suggestionsKey) : null,
+    fetchTable<TradeInputsFile>(manifest, 'trade_inputs', key),
     fetchIfAvailable<LeagueRosterRow>('league_rosters'),
     fetchIfAvailable<TeamStrengthRow>('team_positional_strength'),
     valueKey ? fetchIfAvailable<TradeValueRow>('trade_value', valueKey) : [],

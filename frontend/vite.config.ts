@@ -10,7 +10,7 @@ export default defineConfig(({ command }) => ({
 
 /** `npm run dev` has no Vercel Function and no Blob store, so it serves `data/export/` straight
  * off disk at the same paths `exportFetch.ts` requests in dev — the export's own layout
- * (`<table>/<league_key>/<season>-<week>.json`, `manifest.json`, `current_week.json`) becomes the
+ * (`<table>/<league_key>/<season>-<week>.json`, `manifest.json`) becomes the
  * URL path with no prefix. A production build instead goes through `api/data.ts` (#130); this
  * plugin only has to reproduce serving files that already exist on disk, not that function's
  * auth or Blob lookup. Dev-only — `command === 'serve'` excludes it from `npm run build`. */

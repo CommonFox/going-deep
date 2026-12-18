@@ -3,8 +3,11 @@
  * `staleness_warning`. Keeps the rule's test coverage from disappearing along with the Streamlit
  * app it used to live next to. */
 
-import { describe, expect, it } from 'vitest'
-import { distinctLeagueKeys, stalenessWarning } from './manifest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fixtureManifest, manifestPointer } from './fixtures'
+import {
+  currentWeekFor, distinctLeagueKeys, fetchManifest, isPublished, notPublishedMessage, stalenessWarning, unpublishedMessage,
+} from './manifest'
 import type { Manifest } from './manifest'
 
 const NOW = new Date('2026-09-13T12:00:00Z')
@@ -33,7 +36,8 @@ describe('distinctLeagueKeys', () => {
   it('dedupes league_key across every table/season/week combination', () => {
     const manifest: Manifest = {
       built_at: NOW.toISOString(),
-      schema_version: 1,
+      schema_version: 2,
+      ...manifestPointer,
       available: [
         { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 2 },
         { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 3 },
@@ -47,7 +51,8 @@ describe('distinctLeagueKeys', () => {
   it('sorts alphabetically regardless of the order entries appear in', () => {
     const manifest: Manifest = {
       built_at: NOW.toISOString(),
-      schema_version: 1,
+      schema_version: 2,
+      ...manifestPointer,
       available: [
         { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 2 },
         { table: 'optimal_lineup', league_key: 'espn', season: 2026, week: 2 },
@@ -57,7 +62,69 @@ describe('distinctLeagueKeys', () => {
   })
 
   it('returns an empty list when the manifest has no available entries', () => {
-    const manifest: Manifest = { built_at: NOW.toISOString(), schema_version: 1, available: [] }
+    const manifest: Manifest = { built_at: NOW.toISOString(), schema_version: 2, ...manifestPointer, available: [] }
     expect(distinctLeagueKeys(manifest)).toEqual([])
+  })
+})
+
+/** GOD-54 complete-export part: the manifest is the pointer to one build. */
+describe('fetchManifest schema refusal', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const serve = (body: unknown) =>
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => body })))
+
+  it('refuses a manifest of a schema version this app does not read', async () => {
+    serve({ schema_version: 3, built_at: 'x', available: [] })
+    await expect(fetchManifest()).rejects.toThrow(/schema version 3/)
+  })
+
+  it('refuses an older manifest that carries no pointer fields', async () => {
+    serve({ schema_version: 1, built_at: 'x', available: [] })
+    await expect(fetchManifest()).rejects.toThrow(/schema version 1/)
+  })
+
+  it('refuses a manifest with no schema version at all', async () => {
+    serve({ built_at: 'x', available: [] })
+    await expect(fetchManifest()).rejects.toThrow(/schema version undefined/)
+  })
+
+  it('reads a manifest of the supported version whole', async () => {
+    serve({ ...fixtureManifest })
+    await expect(fetchManifest()).resolves.toEqual(fixtureManifest)
+  })
+})
+
+describe('isPublished', () => {
+  it('is true only for a table the build was meant to hold', () => {
+    expect(isPublished(fixtureManifest, 'waiver_rankings')).toBe(true)
+    expect(isPublished(fixtureManifest, 'streamer_projections')).toBe(false)
+  })
+
+  it('is independent of whether this week has a file: a listed table with no entry is not unpublished', () => {
+    const noWeekFile: Manifest = { ...fixtureManifest, available: [] }
+    expect(isPublished(noWeekFile, 'waiver_rankings')).toBe(true)
+  })
+
+  it('has a message that says the page has not been published since it shipped, not an error', () => {
+    const message = notPublishedMessage('Streamers')
+    expect(message).toMatch(/has not been published since this page shipped/)
+    expect(message).not.toMatch(/error|failed/i)
+  })
+})
+
+describe('currentWeekFor', () => {
+  it('reads each league week from the manifest', () => {
+    expect(currentWeekFor(fixtureManifest, 'espn')).toEqual({ league_key: 'espn', season: 2026, week: 2 })
+    expect(currentWeekFor(fixtureManifest, 'yahoo')).toBeUndefined()
+  })
+})
+
+describe('unpublishedMessage', () => {
+  it('names the page when its main table is not in the manifest, and is null when it is', () => {
+    expect(unpublishedMessage(fixtureManifest, 'streamer_projections', 'Streamers')).toBe(
+      notPublishedMessage('Streamers'),
+    )
+    expect(unpublishedMessage(fixtureManifest, 'waiver_rankings', 'Waiver')).toBeNull()
   })
 })

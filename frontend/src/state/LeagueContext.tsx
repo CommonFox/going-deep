@@ -4,7 +4,7 @@
  *
  * Used to also carry season/week (`LeagueWeekContext`, #127) behind a combined dropdown, but no
  * route ever read `selection.season`/`selection.week` — every page resolves "which week" from
- * `current_week.json` or a table already scoped to one week at build time (see `Lineup.tsx`,
+ * the manifest's `current_week` or a table already scoped to one week at build time (see `Lineup.tsx`,
  * `ViewingGuide.tsx`, `Waiver.tsx`). #180 drops both from the switcher entirely rather than keep
  * threading state nothing consumes; if a page ever needs to browse a week other than the current
  * one, that's new scope for whichever page wants it, not a reason to bring this back. */

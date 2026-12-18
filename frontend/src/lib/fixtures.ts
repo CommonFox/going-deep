@@ -163,9 +163,21 @@ export interface ViewingGuideStarterRow {
   projected_points: number | null
 }
 
+/** The pointer fields of a manifest, for tests that only care about `available`. */
+export const manifestPointer = {
+  generation: '20260913T120000Z-abc1234',
+  commit: 'abc1234',
+  tables: ['optimal_lineup', 'optimal_lineup_bench', 'waiver_rankings', 'weekly_player_context'],
+  current_week: [
+    { league_key: 'sleeper', season: 2026, week: 2 },
+    { league_key: 'espn', season: 2026, week: 2 },
+  ],
+}
+
 export const fixtureManifest: Manifest = {
   built_at: new Date().toISOString(),
-  schema_version: 1,
+  schema_version: 2,
+  ...manifestPointer,
   available: [
     { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 2 },
     { table: 'optimal_lineup', league_key: 'espn', season: 2026, week: 2 },
