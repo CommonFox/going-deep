@@ -17,7 +17,7 @@ export function heatTints(values: (number | null)[], better: Better | null): (Ti
   if (better == null) return none
 
   const present = values.filter((v): v is number => v != null).sort((a, b) => a - b)
-  if (present.length < 2 || present[0] === present[present.length - 1]) return none
+  if (present.length < 2) return none
 
   // Average rank of each distinct value, 1-based; ties get the mean of the ranks they span.
   const averageRank = new Map<number, number>()
