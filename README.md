@@ -604,12 +604,17 @@ rebuild to the deployed site, and why.
    its paths from the one copy the app reads, so readers only ever see one complete build. A failed
    upload leaves the old pointer. The publisher uploads exactly the files the manifest lists, refuses
    a manifest whose listed files are missing, never rewrites a generation once it is the pointer,
-   and holds, through cleanup, a local lock the export build shares. The previous generation is kept after a switch and older
-   ones are deleted (about two copies of the export stored). The first schema 2 cutover needs care in either order: the new
-   frontend refuses the old schema 1 manifest until a schema 2 publish succeeds, while the previously
-   deployed frontend does not check the version and ignores the generation. It keeps requesting flat
-   paths but takes the week from the new manifest, so it can show stale data or request a flat file
-   that does not exist and show nothing. Blobs left at the store root by the earlier flat layout are outside the
+   and holds, through cleanup, the export folder's lock the export build shares. The previous generation is kept after a switch and older
+   ones are deleted (about two copies of the export stored). The new frontend still reads the last schema 1 export (flat
+   paths, its week from `current_week.json`) until a schema 2 publish succeeds, so deploying it first
+   and then failing a first publish leaves every page readable. A previously deployed frontend does
+   not check the version and ignores the generation: it keeps requesting flat paths but takes the
+   week from a schema 2 manifest, so it can show stale data or request a flat file that does not
+   exist, which is why the new frontend should be deployed before the first schema 2 publish.
+   **One designated publisher per store:** the first publish records its computer's name (or
+   `GOING_DEEP_PUBLISHER`) in the store as `publisher.json`, and a publish from any other computer
+   is refused before it writes anything; `python scripts/publish_export.py --designate` hands the
+   role over. Worktrees of the designated computer take turns through one per-computer lock. Blobs left at the store root by the earlier flat layout are outside the
    two-generation count and never touched by the publisher; deleting them is cleanup for the crew
    once the cutover is verified and the captain has approved it. Deliberately
    a separate step from (1): the export write has to stay local-only and reproducible from the raw

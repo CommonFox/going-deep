@@ -34,8 +34,8 @@ export async function fetchExportFile<T>(path: string): Promise<T> {
 }
 
 /** The `<table>/<league_key>/<season>-<week>.json` key scheme settled in #125 §2, under the
- * manifest's generation when published (`prod`) and flat off disk in development, where
- * `data/export/` holds one build. */
+ * manifest's generation when published (`prod`), flat off disk in development, where
+ * `data/export/` holds one build, and flat for the last schema-1 export, which has no generation. */
 export function exportPath(
   manifest: Manifest,
   table: string,
@@ -43,7 +43,7 @@ export function exportPath(
   prod: boolean = import.meta.env.PROD,
 ): string {
   const relative = `${table}/${key.league_key}/${key.season}-${key.week}.json`
-  return prod ? `generations/${manifest.generation}/${relative}` : relative
+  return prod && manifest.generation ? `generations/${manifest.generation}/${relative}` : relative
 }
 
 export function fetchTable<T>(

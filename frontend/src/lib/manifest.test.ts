@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fixtureManifest, manifestPointer } from './fixtures'
+import { exportPath } from './exportFetch'
 import {
   currentWeekFor, distinctLeagueKeys, parseManifest, fetchManifest, isPublished, notPublishedMessage, stalenessWarning, unpublishedMessage,
 } from './manifest'
@@ -77,11 +78,6 @@ describe('fetchManifest schema refusal', () => {
   it('refuses a manifest of a schema version this app does not read', async () => {
     serve({ schema_version: 3, built_at: 'x', available: [] })
     await expect(fetchManifest()).rejects.toThrow(/schema version 3/)
-  })
-
-  it('refuses an older manifest that carries no pointer fields', async () => {
-    serve({ schema_version: 1, built_at: 'x', available: [] })
-    await expect(fetchManifest()).rejects.toThrow(/schema version 1/)
   })
 
   it('refuses a manifest with no schema version at all', async () => {
@@ -159,5 +155,54 @@ describe('parseManifest pointer validation', () => {
 
   it('returns a complete manifest unchanged', () => {
     expect(parseManifest(fixtureManifest)).toBe(fixtureManifest)
+  })
+})
+
+/** GOD-54 complete-export part, captain's choice: keep the last schema-1 export readable until a
+ * matching schema-2 publish succeeds, so a failed first publish leaves pages working. */
+describe('fetchManifest on the last schema-1 export', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  const legacy = {
+    schema_version: 1,
+    built_at: '2026-12-17T12:00:00+00:00',
+    available: [
+      { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 15 },
+      { table: 'waiver_rankings', league_key: 'sleeper', season: 2026, week: 15 },
+    ],
+  }
+  const weeks = [{ league_key: 'sleeper', season: 2026, week: 15 }]
+  const serveLegacy = (manifest: unknown = legacy) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => ({
+        ok: true,
+        status: 200,
+        json: async () => (url.includes('current_week') ? weeks : manifest),
+      })),
+    )
+
+  it('reads it with its tables taken from the files it lists and its week from current_week.json', async () => {
+    serveLegacy()
+    const manifest = await fetchManifest()
+    expect(manifest.generation).toBeNull()
+    expect(manifest.tables.sort()).toEqual(['optimal_lineup', 'waiver_rankings'])
+    expect(manifest.current_week).toEqual(weeks)
+    expect(manifest.available).toEqual(legacy.available)
+  })
+
+  it('keeps reading flat paths from it in a production build', async () => {
+    vi.stubEnv('PROD', true)
+    serveLegacy()
+    const manifest = await fetchManifest()
+    expect(exportPath(manifest, 'optimal_lineup', weeks[0])).toBe('optimal_lineup/sleeper/2026-15.json')
+  })
+
+  it('refuses a schema-1 manifest with no file list, so a broken old export is still an error', async () => {
+    serveLegacy({ schema_version: 1, built_at: legacy.built_at })
+    await expect(fetchManifest()).rejects.toThrow(/available/)
   })
 })

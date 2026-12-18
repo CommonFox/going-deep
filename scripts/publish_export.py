@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -35,7 +36,7 @@ sys.path.insert(0, str(ROOT))
 
 from src import console  # noqa: E402
 from src.export.build import EXPORT_PATH, SCHEMA_VERSION  # noqa: E402
-from src.export.lock import snapshot_lock  # noqa: E402
+from src.export.lock import publish_lock, snapshot_lock  # noqa: E402
 
 load_dotenv()
 
@@ -43,6 +44,7 @@ BLOB_READ_WRITE_TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN")
 
 
 MANIFEST = "manifest.json"
+PUBLISHER = "publisher.json"
 GENERATIONS = "generations/"
 
 
@@ -57,7 +59,7 @@ class VercelStore:
 
         # Only the pointer is ever replaced; a generation file is written once, never overwritten.
         put(pathname, data, access="private", content_type="application/json",
-            overwrite=pathname == MANIFEST, token=self.token)
+            overwrite=pathname in (MANIFEST, PUBLISHER), token=self.token)
 
     def size(self, pathname: str) -> int | None:
         from vercel.blob import head
@@ -171,7 +173,27 @@ def _listed_files(export_path: Path, manifest: dict) -> dict[str, Path]:
     return {name: export_path / name for name in sorted(listed)}
 
 
-def publish_export(export_path: Path = EXPORT_PATH, store=None) -> int:
+def publisher_name() -> str:
+    return os.environ.get("GOING_DEEP_PUBLISHER") or socket.gethostname()
+
+
+def _check_designated(store, designate: bool) -> None:
+    """One designated publisher per store: the first publish records its name, later ones must
+    match it. Another computer's publish would sweep generations this one is uploading, which no
+    lock on this machine can prevent. `designate` hands the role over deliberately."""
+    name = publisher_name()
+    current = store.read(PUBLISHER)
+    holder = json.loads(current).get("publisher") if current else None
+    if holder not in (None, name) and not designate:
+        raise RuntimeError(
+            f"this store's designated publisher is {holder!r}, not {name!r}; publish from there, "
+            "or hand over deliberately with `python scripts/publish_export.py --designate`."
+        )
+    if holder != name:
+        store.put(PUBLISHER, json.dumps({"publisher": name}).encode())
+
+
+def publish_export(export_path: Path = EXPORT_PATH, store=None, designate: bool = False) -> int:
     """Publishes the export as one generation and returns the number of files written."""
     if store is None:
         if not BLOB_READ_WRITE_TOKEN:
@@ -183,12 +205,13 @@ def publish_export(export_path: Path = EXPORT_PATH, store=None) -> int:
     manifest_path = export_path / MANIFEST
     # The build's lock, held from before the manifest is read through cleanup: the files and the
     # manifest cannot change while they upload, and one publisher at a time on this machine.
-    with snapshot_lock(export_path):
+    with publish_lock(), snapshot_lock(export_path):
         if not manifest_path.exists():
             raise RuntimeError(f"{manifest_path} does not exist — run `python -m src.export.build` first.")
         manifest_bytes = manifest_path.read_bytes()
         manifest = _validated_manifest(manifest_bytes)
         files = _listed_files(export_path, manifest)
+        _check_designated(store, designate)
         return _publish_locked(store, manifest["generation"], manifest_bytes, files)
 
 
@@ -243,4 +266,4 @@ def _publish_locked(store, generation: str, manifest_bytes: bytes, files: dict[s
 
 
 if __name__ == "__main__":
-    publish_export()
+    publish_export(designate="--designate" in sys.argv[1:])

@@ -90,8 +90,9 @@ def test_uploads_under_generation_path_and_writes_manifest_last(tmp_path):
     count = publish.publish_export(tmp_path, store)
 
     assert count == 3
-    assert store.put_log[-1] == "manifest.json"
-    assert sorted(store.put_log[:-1]) == [
+    writes = [name for name in store.put_log if name != "publisher.json"]
+    assert writes[-1] == "manifest.json"
+    assert sorted(writes[:-1]) == [
         "generations/G2/optimal_lineup/sleeper/2026-15.json",
         "generations/G2/optimal_lineup_bench/sleeper/2026-15.json",
         "generations/G2/trade_inputs/espn/2026-15.json",
@@ -230,7 +231,7 @@ def test_republishing_the_current_generation_writes_nothing(tmp_path):
     seed(store, "G2")
 
     assert publish.publish_export(tmp_path, store) == 0
-    assert store.put_log == []
+    assert [name for name in store.put_log if name != "publisher.json"] == []
 
 
 # 12. Listing the old generations fails before the switch: the pointer has not moved, so the
@@ -366,3 +367,70 @@ def test_a_manifest_the_app_would_reject_leaves_the_old_pointer_intact(tmp_path,
 
     assert store.put_log == []
     assert store.blobs["manifest.json"] == old_manifest
+
+
+# 17. One designated publisher per store. The first publish names itself in the store; a publish
+#     from any other computer is refused before anything is written, so two machines cannot delete
+#     each other's generations.
+def test_the_first_publish_designates_its_computer_and_another_one_is_refused(tmp_path, monkeypatch):
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-a")
+    publish.publish_export(tmp_path, store)
+    assert json.loads(store.blobs["publisher.json"]) == {"publisher": "mac-a"}
+
+    write_export(tmp_path, "G3")
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-b")
+    store.put_log.clear()
+    with pytest.raises(RuntimeError, match="mac-a"):
+        publish.publish_export(tmp_path, store)
+    assert store.put_log == []
+    assert json.loads(store.blobs["manifest.json"])["generation"] == "G2"
+
+
+# 18. The designated computer publishes again, from any worktree on it, and a deliberate handover
+#     (designate=True) from another computer takes the role.
+def test_the_designated_computer_publishes_again_and_a_handover_replaces_it(tmp_path, monkeypatch):
+    write_export(tmp_path, "G2")
+    store = FakeStore()
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-a")
+    publish.publish_export(tmp_path, store)
+    write_export(tmp_path, "G3")
+    publish.publish_export(tmp_path, store)
+    assert json.loads(store.blobs["manifest.json"])["generation"] == "G3"
+
+    write_export(tmp_path, "G4")
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-b")
+    publish.publish_export(tmp_path, store, designate=True)
+    assert json.loads(store.blobs["publisher.json"]) == {"publisher": "mac-b"}
+    assert json.loads(store.blobs["manifest.json"])["generation"] == "G4"
+
+
+# 19. Two worktrees on one computer have different export folders but take the same publish lock,
+#     so one cannot sweep generations while the other uploads.
+def test_publishes_from_two_export_folders_on_one_computer_take_turns(tmp_path, monkeypatch):
+    import threading
+
+    from src.export import lock
+
+    monkeypatch.setattr(lock, "PUBLISH_LOCK_PATH", tmp_path / "publish.lock")
+    first, second = tmp_path / "wt1", tmp_path / "wt2"
+    write_export(first, "G2")
+    write_export(second, "G3")
+    store = FakeStore()
+    started, done = threading.Event(), threading.Event()
+
+    def run_second():
+        started.set()
+        publish.publish_export(second, store)
+        done.set()
+
+    with lock.publish_lock():
+        thread = threading.Thread(target=run_second)
+        thread.start()
+        assert started.wait(5)
+        thread.join(0.5)
+        assert thread.is_alive() and store.put_log == []
+    thread.join(5)
+
+    assert done.is_set()

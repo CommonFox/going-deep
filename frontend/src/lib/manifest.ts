@@ -26,7 +26,8 @@ export interface CurrentWeekEntry {
 export interface Manifest {
   built_at: string;
   schema_version: number;
-  generation: string;
+  /** null for the last schema-1 export, whose files sit flat at the store root. */
+  generation: string | null;
   commit: string;
   tables: string[];
   current_week: CurrentWeekEntry[];
@@ -91,8 +92,31 @@ export function stalenessWarning(
   );
 }
 
+/** Reads the pointer once. A schema-1 manifest is the export published before generations existed:
+ * it is kept readable (flat paths, its week from `current_week.json`) until a schema-2 publish
+ * succeeds, so a failed first publish leaves every page working. Any other version is refused. */
 export async function fetchManifest(): Promise<Manifest> {
-  return parseManifest(await fetchExportFile<unknown>('manifest.json'));
+  const raw = await fetchExportFile<unknown>('manifest.json');
+  if ((raw as { schema_version?: unknown } | null)?.schema_version !== 1) return parseManifest(raw);
+
+  const legacy = raw as { built_at?: unknown; available?: unknown };
+  if (typeof legacy.built_at !== 'string' || Number.isNaN(Date.parse(legacy.built_at))) {
+    throw new Error('The published manifest is incomplete: built_at is missing or malformed.');
+  }
+  if (!Array.isArray(legacy.available)) {
+    throw new Error('The published manifest is incomplete: available is missing or malformed.');
+  }
+  const available = legacy.available as AvailableEntry[];
+  const current_week = await fetchExportFile<CurrentWeekEntry[]>('current_week.json');
+  return {
+    built_at: legacy.built_at,
+    schema_version: 1,
+    generation: null,
+    commit: '',
+    tables: [...new Set(available.map((entry) => entry.table))],
+    current_week,
+    available,
+  };
 }
 
 /** A league's current week from the manifest, or undefined when the manifest names none. */
