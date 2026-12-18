@@ -93,8 +93,8 @@ same number, kickers included. Only the Lineup page's `lineup_position_rank` dif
 `injury_status`/`injury_status_source` come from `player_injury_status`, on (league_key, player_id,
 season, week); no row means no report. Rows for a position the league starts no slots at (punters
 in the Sleeper league) are left out, so those leagues' pages never list them. `game_is_bye` is true
-only in the week `draft_board.bye_week` names for the player's team (validated against the full
-schedule there); an unknown team or a schedule miss is not a bye.
+only in the validated bye week (`draft_board.bye_week`) of the team the row carries; an unknown
+team or a schedule miss is not a bye.
 
 ## Row count is the correctness check
 
@@ -127,7 +127,13 @@ WITH league_scoring_basis AS (
     SELECT DISTINCT league_key, scoring FROM draft_board
 ),
 identity AS (
-    SELECT league_key, player_id, team, bye_week FROM draft_board
+    SELECT league_key, player_id, team FROM draft_board
+),
+-- The validated bye week of each team (draft_board's, read from a schedule that gives every team
+-- exactly one), looked up by whichever team a row carries.
+team_byes AS (
+    SELECT team, ANY_VALUE(bye_week) AS bye_week FROM draft_board
+    WHERE team IS NOT NULL AND bye_week IS NOT NULL GROUP BY team
 ),
 base AS (
     SELECT lsb.league_key, wp.*
@@ -135,10 +141,11 @@ base AS (
     JOIN league_scoring_basis lsb ON lsb.scoring = wp.scoring
 ),
 with_team AS (
-    SELECT base.* EXCLUDE (team), COALESCE(base.team, identity.team) AS team, identity.bye_week
+    SELECT base.* EXCLUDE (team), COALESCE(base.team, identity.team) AS team, team_byes.bye_week
     FROM base
     LEFT JOIN identity
         ON identity.league_key = base.league_key AND identity.player_id = base.player_id
+    LEFT JOIN team_byes ON team_byes.team = identity.team
 ),
 with_game AS (
     SELECT

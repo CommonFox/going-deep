@@ -13,8 +13,8 @@ than a regular-season one by an amount that is the manager's call, so no weight 
 
 A player with no projection in a week cannot start that week — a bye, or no source prices him —
 the way `optimal_lineup` pulls an unprojected player out of that week's pool instead of scoring him
-0. When the cause is neither a bye nor a confirmed Out/IR week (that week arrives as a projection of
-0, a known zero), the player is also named in the side's `unprojected`, but only for a week where
+0. When the cause is neither a bye nor a reported Out/IR week (that week arrives with no number and
+no flag: the player seats nowhere and scores nothing), the player is also named in the side's `unprojected`, but only for a week where
 his roster's lineup has an open slot he could fill: a bench player behind a full lineup leaves the
 total whole.
 

@@ -96,12 +96,16 @@ def _write_json(path: Path, payload) -> None:
 
 
 def _bye_weeks(season: int) -> dict[str, set[int]]:
-    """player_id -> his team's bye week, read from `draft_board.bye_week`, the one bye map the
-    warehouse validates against a complete schedule (every team exactly one). A player with no
-    team or no bye week has none here, so his missing weeks stay unknown rather than become byes."""
+    """player_id -> his team's validated bye week: `draft_board.bye_week` is read from a complete
+    schedule (every team exactly one), and is looked up here by team, so a player is given the bye
+    of the team the board carries for him. A player with no team or no bye week has none, so his
+    missing weeks stay unknown rather than become byes."""
     frame = q(
-        "SELECT DISTINCT player_id, bye_week FROM draft_board "
-        "WHERE season = ? AND bye_week IS NOT NULL", [season],
+        "SELECT DISTINCT db.player_id, tb.bye_week FROM draft_board db "
+        "JOIN (SELECT team, ANY_VALUE(bye_week) AS bye_week FROM draft_board "
+        "      WHERE season = ? AND team IS NOT NULL AND bye_week IS NOT NULL GROUP BY team) tb "
+        "  ON tb.team = db.team WHERE db.season = ?",
+        [season, season],
     )
     return {row.player_id: {int(row.bye_week)} for row in frame.itertuples()}
 
@@ -136,7 +140,7 @@ def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
                 "WHERE league_key = ?", [league_key],
             )
             injuries = q(
-                "SELECT player_id, injury_status, injury_status_source FROM player_injury_status "
+                "SELECT player_id, injury_status, injury_status_source, reported FROM player_injury_status "
                 "WHERE league_key = ? AND season = ? AND week = ?",
                 [league_key, int(season), int(week)],
             )

@@ -69,6 +69,7 @@ import {
   defaultSelectedBenchId,
   defaultSelectedStarterId,
   starterPairing,
+  withLineupRank,
 } from '../lib/playerDetail'
 import type { OptimalLineupRow, WeeklyPlayerContextRow } from '../lib/fixtures'
 import styles from './Lineup.module.css'
@@ -163,7 +164,7 @@ export function Lineup() {
             ? fetchExportFile<WeeklyPlayerContextRow[]>(tableFilePath('weekly_player_context', current))
             : Promise.resolve<WeeklyPlayerContextRow[]>([]),
         ])
-        const context = new Map(contextRows.map((row) => [row.player_id, row]))
+        const context = new Map(contextRows.map((row) => [row.player_id, withLineupRank(row)]))
         if (!cancelled) {
           setState({ status: 'ready', lineup, bench, context, season: current.season, week: current.week })
         }

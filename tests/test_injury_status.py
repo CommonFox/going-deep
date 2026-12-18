@@ -80,6 +80,19 @@ def test_sleeper_ir_covers_the_current_week_through_week_17_and_nothing_before()
     assert _status(con, "sleeper", "00-0027942", 18) is None
 
 
+# 1b. The label is a badge for every week it covers, but only the current week (and any earlier
+#     week's own report) is a report for that week: a carried-forward label is `reported` false, so
+#     scoring cannot treat a week-15 Out as news about week 16.
+def test_only_the_current_week_is_reported_not_the_weeks_it_is_carried_to():
+    con = _con(sleeper=[("4034", "00-0027942", "IR")], board=BOARD)
+
+    got = dict(con.execute(
+        "SELECT week, reported FROM player_injury_status WHERE league_key = 'sleeper'"
+    ).fetchall())
+
+    assert got == {15: True, 16: False, 17: False}
+
+
 # 2. Each league reads its own platform first.
 def test_each_league_prefers_its_own_platform():
     con = _con(

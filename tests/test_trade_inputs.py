@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from src.export.trade_inputs import (
+    scoring_projections,
     check_budget,
     espn_limits,
     sleeper_limits,
@@ -156,8 +157,11 @@ def test_budget_refuses_an_oversized_file():
 
 
 def injuries(*rows: tuple) -> pd.DataFrame:
-    """(player_id, injury_status, injury_status_source)"""
-    return pd.DataFrame(rows, columns=["player_id", "injury_status", "injury_status_source"])
+    """(player_id, injury_status, injury_status_source[, reported]); reported defaults to true."""
+    return pd.DataFrame(
+        [(*row, True) if len(row) == 3 else row for row in rows],
+        columns=["player_id", "injury_status", "injury_status_source", "reported"],
+    )
 
 
 # 8. The Trades page shows each player's injury status: rostered players and free agents carry
@@ -182,11 +186,13 @@ def test_players_carry_their_injury_status_and_source():
 
 
 # 9. `unprojected_weeks`: the remaining weeks a player has no projection for that the page cannot
-#    explain — not a bye (`bye_weeks`), and not the week a confirmed Out/IR status covers. The
-#    status is the current week's report, so that week scores a known zero (whatever stale number
-#    a source still carries) and later weeks stay unknown. A player with no resolved id has no
+#    explain — not a bye (`bye_weeks`), and not the week a *reported* Out/IR status covers. That
+#    week he is simply not a starter (no number, so he seats nowhere and cannot hide a teammate's
+#    missing projection), whatever stale number a source still carries; later weeks stay unknown.
+#    A status carried forward from an earlier week (`reported` false, as in an as-of override of a
+#    later week) is only a badge: the projection stands. A player with no resolved id has no
 #    projection to find, so every remaining week is unprojected.
-def test_unprojected_weeks_exclude_byes_and_the_confirmed_unavailable_week():
+def test_unprojected_weeks_exclude_byes_and_the_reported_unavailable_week():
     payload = trade_inputs_payload(
         "sleeper", 2026, 15,
         rostered(
@@ -194,13 +200,17 @@ def test_unprojected_weeks_exclude_byes_and_the_confirmed_unavailable_week():
             (1, "200", "00-B", "B Back", "RB", "active"),
             (1, "300", "00-C", "C Back", "RB", "active"),
             (1, "400", "00-D", "D Back", "RB", "active"),
+            (1, "500", "00-E", "E Back", "RB", "active"),
             (1, "555", None, "Mystery Man", "WR", "active"),
         ),
         free(), pd.DataFrame(
-            [("00-A", 15, 9.0), ("00-A", 17, 8.0), ("00-C", 15, 7.5), ("00-D", 15, 6.0), ("00-D", 17, 5.0)],
+            [("00-A", 15, 9.0), ("00-A", 17, 8.0), ("00-C", 15, 7.5), ("00-D", 15, 6.0),
+             ("00-D", 17, 5.0), ("00-E", 15, 4.0), ("00-E", 16, 3.0)],
             columns=["player_id", "week", "points"],
         ),
-        LIMITS, injuries(("00-C", "IR", "sleeper"), ("00-D", "Questionable", "espn")),
+        LIMITS,
+        injuries(("00-C", "IR", "sleeper"), ("00-D", "Questionable", "espn"),
+                 ("00-E", "Out", "sleeper", False)),
         bye_weeks={"00-A": {16}},
     )
 
@@ -210,8 +220,28 @@ def test_unprojected_weeks_exclude_byes_and_the_confirmed_unavailable_week():
         "B Back": [15, 16, 17],
         "C Back": [16, 17],
         "D Back": [16],
+        "E Back": [17],
         "Mystery Man": [15, 16, 17],
     }
-    assert by_name["C Back"]["points"] == [0.0, None, None]
+    assert by_name["C Back"]["points"] == [None, None, None]
     assert by_name["D Back"]["points"] == [6.0, None, 5.0]
     assert by_name["A Back"]["points"] == [9.0, None, 8.0]
+    assert by_name["E Back"]["points"] == [4.0, 3.0, None]
+    assert by_name["E Back"]["injury_status"] == "Out"
+
+
+# 10. Suggested Trades and Trade Targets score from `scoring_projections`, so a reported Out/IR
+#     player's as-of week is dropped there exactly as in the calculator's payload, and nothing
+#     else is: another week, a carried-forward label and a healthy player keep their numbers.
+def test_scoring_projections_drops_only_a_reported_unavailable_players_as_of_week():
+    projections = pd.DataFrame(
+        [("00-C", 15, 7.5), ("00-C", 16, 6.0), ("00-E", 15, 4.0), ("00-F", 15, 3.0)],
+        columns=["player_id", "week", "points"],
+    )
+    status = injuries(("00-C", "IR", "sleeper"), ("00-E", "Out", "sleeper", False))
+
+    got = scoring_projections(projections, status, 15)
+
+    assert sorted(zip(got["player_id"], got["week"])) == [
+        ("00-C", 16), ("00-E", 15), ("00-F", 15),
+    ]

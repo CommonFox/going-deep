@@ -15,7 +15,7 @@ player-week with no stat line at all (Sleeper leaves about 40% without one) has 
 stat Sleeper left out of a line stays null rather than 0. `opponent` goes through `normalize_team`
 so it spells teams the way `team` does (Sleeper's LAR is draft_board's LA). `implied_team_total` is null where no
 betting line exists yet, as in `game_environment`. `is_bye` is true only in the week
-`draft_board.bye_week` (the validated bye of the player's team) names; an empty `opponent` or a
+the validated bye week (`draft_board.bye_week`) of the team the row carries; an empty `opponent` or a
 team missing from `game_environment` never says bye.
 """
 
@@ -42,17 +42,23 @@ WITH leagues AS (
 weekly AS (
     SELECT player_id, player_name, position, team, sleeper_id, season, week
     FROM weekly_projections WHERE scoring = 'ppr'
+),
+team_byes AS (
+    -- The validated bye week of each team, looked up by the team the row carries.
+    SELECT team, ANY_VALUE(bye_week) AS bye_week FROM draft_board
+    WHERE team IS NOT NULL AND bye_week IS NOT NULL GROUP BY team
 )
 SELECT
     leagues.league_key, wp.player_id, wp.player_name, wp.position, wp.team,
     CAST(s.season AS BIGINT) AS season, s.week, normalize_team(s.opponent) AS opponent,
     ge.implied_team_total,
-    COALESCE(s.week = db.bye_week, FALSE) AS is_bye,
+    COALESCE(s.week = tb.bye_week, FALSE) AS is_bye,
     {_STAT_SELECT}
 FROM sleeper_projection_stats s
 JOIN weekly wp
     ON wp.sleeper_id = s.sleeper_id AND wp.season = CAST(s.season AS BIGINT) AND wp.week = s.week
 CROSS JOIN leagues
+LEFT JOIN team_byes tb ON tb.team = wp.team
 LEFT JOIN game_environment ge
     ON ge.season = wp.season AND ge.week = wp.week AND ge.team = wp.team
 WHERE wp.position IN ('QB', 'RB', 'WR', 'TE') AND ({_ANY_STAT})

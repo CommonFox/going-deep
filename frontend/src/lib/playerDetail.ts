@@ -95,10 +95,27 @@ export function weeklyRankTier(row: WeeklyPlayerContextRow | undefined): string 
 }
 
 // The Lineup page ranks a kicker on the in-house model, which Weekly Rankings does not use, so it
-// reads its own pair of columns (weekly_player_context.py: `lineup_position_*`).
+// reads its own pair of columns (weekly_player_context.py: `lineup_position_*`). An export built
+// before those columns existed lacks them (undefined) and keeps the old rank; an explicit null is a
+// kicker the model skipped and stays unknown.
+export function lineupRankOf(row: WeeklyPlayerContextRow | undefined): { rank: number | null; tier: number | null } {
+  if (row?.lineup_position_rank === undefined) {
+    return { rank: row?.weekly_position_rank ?? null, tier: row?.weekly_position_tier ?? null }
+  }
+  return { rank: row.lineup_position_rank, tier: row.lineup_position_tier ?? null }
+}
+
+/** `row` with the Lineup rank in the rank fields, so the Lineup tables and every open detail panel
+ * read one rank. */
+export function withLineupRank(row: WeeklyPlayerContextRow): WeeklyPlayerContextRow {
+  const { rank, tier } = lineupRankOf(row)
+  return { ...row, weekly_position_rank: rank, weekly_position_tier: tier }
+}
+
 export function lineupRankTier(row: WeeklyPlayerContextRow | undefined): string {
-  if (row?.lineup_position_rank == null || row?.lineup_position_tier == null) return UNKNOWN
-  return `${row.position}${row.lineup_position_rank} · tier ${row.lineup_position_tier}`
+  const { rank, tier } = lineupRankOf(row)
+  if (row == null || rank == null || tier == null) return UNKNOWN
+  return `${row.position}${rank} · tier ${tier}`
 }
 
 function rankTierField(row: WeeklyPlayerContextRow | undefined): DetailField {

@@ -18,7 +18,9 @@ update daily (ESPN labelled 5 of 144 rostered players through nflverse alone).
 Sleeper and ESPN know only *now*. Their status therefore covers the current week through week 17;
 a week before the current one reads that week's own nflverse report, the latest `date_modified`
 winning (a Wednesday DNP and a Friday full practice are separate rows). A week outside both has no
-row, which a consumer reads as "no status", never as an Out player.
+row, which a consumer reads as "no status", never as an Out player. `reported` is true only where
+the label is a report for that very week (the current week, and past weeks' own reports): later
+weeks carry it as a badge, but scoring must not read it as news about them.
 
 ## Labels
 
@@ -131,13 +133,14 @@ live AS (
     QUALIFY ROW_NUMBER() OVER (PARTITION BY league_key, player_id ORDER BY priority) = 1
 )
 SELECT live.league_key, cw.season, w.week, live.player_id,
-       live.status AS injury_status, live.source AS injury_status_source
+       live.status AS injury_status, live.source AS injury_status_source,
+       w.week = cw.week AS reported
 FROM live
 CROSS JOIN current_week cw
 CROSS JOIN generate_series(1, {LAST_WEEK}) AS w(week)
 WHERE w.week >= cw.week
 UNION ALL
-SELECT l.league_key, n.season, n.week, n.player_id, n.status, 'nflverse'
+SELECT l.league_key, n.season, n.week, n.player_id, n.status, 'nflverse', TRUE
 FROM nflverse n
 JOIN current_week cw ON n.season = cw.season AND n.week < cw.week
 CROSS JOIN leagues l

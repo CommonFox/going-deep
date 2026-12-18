@@ -540,19 +540,22 @@ def test_a_position_the_league_does_not_start_is_hidden():
 # 17. `game_is_bye` is the warehouse's validated bye week (`draft_board.bye_week`, read from a
 #     complete schedule), never a missing schedule row: a player whose team is unknown or absent
 #     from game_environment is not a bye, and a week with no schedule is only a bye when it is his
-#     team's bye week.
+#     team's bye week. The bye is looked up by the row's team (P4 shares BAL with P1 and carries no
+#     bye of its own), so a team rule that changes which team a row carries moves the bye with it.
 def test_game_is_bye_is_the_teams_validated_bye_week_only():
     con = _con(
         weekly_projections=_rows(
             _WP_DEFAULTS,
             {"player_id": "P1", "week": 3}, {"player_id": "P1", "week": 4},
             {"player_id": "P2", "week": 4}, {"player_id": "P3", "week": 4},
+            {"player_id": "P4", "week": 4},
         ),
         draft_board=_rows(
             _DB_DEFAULTS,
             {"bye_week": 4},
             {"player_id": "P2", "team": "XXX", "bye_week": 9},
             {"player_id": "P3", "team": None, "bye_week": None},
+            {"player_id": "P4", "team": "BAL", "bye_week": None},
         ),
         league_settings=_rows(_LS_DEFAULTS, {}),
         game_environment=_rows(
@@ -564,4 +567,5 @@ def test_game_is_bye_is_the_teams_validated_bye_week_only():
 
     got = {(r["player_id"], r["week"]): r["game_is_bye"] for r in _out(con)}
 
-    assert got == {("P1", 3): False, ("P1", 4): True, ("P2", 4): False, ("P3", 4): False}
+    assert got == {("P1", 3): False, ("P1", 4): True, ("P2", 4): False, ("P3", 4): False,
+                   ("P4", 4): True}
