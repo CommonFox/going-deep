@@ -57,3 +57,44 @@ def test_available_is_sorted_by_table_league_season_week():
         ("optimal_lineup", "espn", 2026, 3),
         ("waiver_rankings", "sleeper", 2026, 2),
     ]
+
+
+# Stats explorer: the season-keyed files (stats_player, stats_team_offense, stats_team_defense)
+# have no league or week, so the manifest carries them in a second list rather than forcing a fake
+# league_key/week onto `available`.
+# 10. `available_seasons` has one {table, season} entry per season file, sorted by (table, season),
+#     with season a plain int even when a numpy scalar came in.
+def test_available_seasons_is_sorted_and_native_int():
+    manifest = build_manifest(
+        available=[],
+        schema_version=2,
+        built_at="2026-09-17T12:00:00+00:00",
+        available_seasons=[
+            {"table": "stats_player", "season": np.int64(2025)},
+            {"table": "stats_player", "season": np.int64(2018)},
+            {"table": "stats_team_defense", "season": np.int64(2018)},
+        ],
+    )
+
+    assert manifest["available_seasons"] == [
+        {"table": "stats_player", "season": 2018},
+        {"table": "stats_player", "season": 2025},
+        {"table": "stats_team_defense", "season": 2018},
+    ]
+    assert all(type(entry["season"]) is int for entry in manifest["available_seasons"])
+
+
+# 11. With no season files the key is still present and empty, so a reader never has to tell a
+#     missing key from an empty list.
+def test_available_seasons_defaults_to_an_empty_list():
+    manifest = build_manifest(available=[], schema_version=2, built_at="2026-09-17T12:00:00+00:00")
+
+    assert manifest["available_seasons"] == []
+
+
+# 12. The season key shape is a breaking change to the manifest, so the build's schema version is
+#     past 1.
+def test_build_schema_version_was_bumped_for_the_season_key_shape():
+    from src.export.build import SCHEMA_VERSION
+
+    assert SCHEMA_VERSION == 2
