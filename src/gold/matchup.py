@@ -256,8 +256,7 @@ def _league_inputs(league_key: str) -> tuple[Pairings, dict[int, set[int]], dict
         )
     rows = q(
         'SELECT matchupPeriodId, "away.teamId" AS away_team, "home.teamId" AS home_team, '
-        '"away.totalPoints" AS away_points, "home.totalPoints" AS home_points, winner '
-        "FROM espn_matchups"
+        "winner FROM espn_matchups"
     )
     league = q("SELECT * FROM espn_league").iloc[0]
     teams = q("SELECT id, playoffSeed FROM espn_teams")
@@ -314,7 +313,9 @@ CREATE OR REPLACE TABLE matchup_projection (
 """
 
 
-def build_matchup() -> None:
+def matchup_frame() -> pd.DataFrame:
+    """Every league's `matchup_projection` rows, read through `q` — the whole of the build except
+    the write, so a test can drive it end to end over stand-in tables."""
     league_settings = q("SELECT * FROM league_settings")
     rosters = q(
         "SELECT league_key, team_id, team_name, is_mine, player_id, player_name, position "
@@ -360,13 +361,17 @@ def build_matchup() -> None:
         )
 
     # object dtype: this DuckDB cannot read pandas 3's `str` dtype in a replacement scan.
-    frame = pd.DataFrame(rows, columns=_COLUMNS).astype(object)
+    return pd.DataFrame(rows, columns=_COLUMNS).astype(object)
+
+
+def build_matchup() -> None:
+    frame = matchup_frame()
     con = duckdb.connect(str(WAREHOUSE_PATH))
     con.execute(_DDL)
     con.execute("INSERT INTO matchup_projection SELECT * FROM frame")
     con.close()
 
-    for row in rows:
+    for row in frame.to_dict(orient="records"):
         detail = (
             f", me {row['my_total']} vs {row['opponent_name']} {row['opponent_total']}"
             if row["state"] == "matchup" else ""

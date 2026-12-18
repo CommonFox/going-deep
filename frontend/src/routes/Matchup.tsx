@@ -100,7 +100,7 @@ export function Matchup() {
       </p>
 
       {rows.length === 0 ? (
-        <EmptyState message="No matchup data for weeks 16 and 17 yet — the next refresh builds it." />
+        <EmptyState message="This export has no matchup data for weeks 16 and 17." />
       ) : (
         <div className={styles.weeks}>
           {rows.map((row) => {

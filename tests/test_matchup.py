@@ -324,3 +324,80 @@ def test_league_rows_for_an_eliminated_team_carry_no_totals():
     )
     assert [row["state"] for row in rows] == ["eliminated", "eliminated"]
     assert all(row["my_total"] is None for row in rows)
+
+
+# --- the refresh's own entry points, down to the published files ----------------------------------
+
+def _stand_in_tables(with_model: bool = True) -> dict:
+    """The warehouse tables `matchup_frame` reads, as one ESPN league: the same teams, points and
+    model-priced opponent kicker as `_league_fixture`, plus the platform's own pairing rows."""
+    slots, rosters, _, optimal = _league_fixture()
+    weekly = pd.DataFrame({
+        "player_id": ["mq", "oq", "ok", "xq", "mq", "oq"],
+        "season": 2026, "scoring": "half_ppr",
+        "week": [16, 16, 16, 16, 17, 17],
+        "position": ["QB", "QB", "K", "QB", "QB", "QB"],
+        "sleeper_points": [20.0, 18.0, 11.0, 99.0, 21.0, 19.0],
+    })
+    model = pd.DataFrame({
+        "league_key": ["espn"] if with_model else [], "player_id": ["ok"] if with_model else [],
+        "season": [2026] if with_model else [], "week": [16] if with_model else [],
+        "position": ["K"] if with_model else [], "projected_points": [8.5] if with_model else [],
+    })
+    settings = {f"{pos.lower()}_slots": n for pos, n in slots.items()}
+    return {
+        "league_settings": pd.DataFrame([{
+            "league_key": "espn", "season": 2026, "rec_pts": 0.5, "flex_slots": 0,
+            "superflex_slots": 0, **settings,
+        }]),
+        "league_rosters": rosters.assign(league_key="espn", is_mine=rosters["team_id"] == 1),
+        "weekly_projections": weekly,
+        "kicker_punter_weekly": model,
+        "optimal_lineup": optimal.assign(league_key="espn", season=2026),
+        "espn_matchups": pd.DataFrame({
+            "matchupPeriodId": [16, 16], "away_team": [1.0, 3.0], "home_team": [2, 4],
+            "winner": ["UNDECIDED", "UNDECIDED"],
+        }),
+        "espn_league": pd.DataFrame([{
+            "settings.scheduleSettings.playoffTeamCount": 6,
+            "settings.scheduleSettings.matchupPeriodCount": 14,
+        }]),
+        "espn_teams": pd.DataFrame({"id": [1, 2, 3, 4], "playoffSeed": [1, 2, 3, 4]}),
+    }
+
+
+def _publish(monkeypatch, tmp_path, tables: dict) -> tuple[dict, dict]:
+    """Run `matchup_frame` over `tables`, write it with the export's own `write_table`, and read
+    back the manifest entries and the week-16 file."""
+    import src.export.build as export
+    from src.export.manifest import build_manifest
+    from src.gold import matchup
+
+    def fake_q(sql, params=None):
+        return tables[sql.split("FROM ")[1].split()[0]].copy()
+
+    monkeypatch.setattr(matchup, "q", fake_q)
+    monkeypatch.setattr(export, "EXPORT_PATH", tmp_path)
+    available = export.write_table("matchup_projection", matchup.matchup_frame())
+    manifest = build_manifest(available, 1, "now")
+    week16 = json.loads((tmp_path / "matchup_projection" / "espn" / "2026-16.json").read_text())
+    return manifest, week16[0]
+
+
+def test_the_refresh_publishes_model_priced_totals_under_the_right_league_and_weeks(
+    monkeypatch, tmp_path,
+):
+    manifest, week16 = _publish(monkeypatch, tmp_path, _stand_in_tables())
+    assert [(e["table"], e["league_key"], e["season"], e["week"]) for e in manifest["available"]] == [
+        ("matchup_projection", "espn", 2026, 16), ("matchup_projection", "espn", 2026, 17),
+    ]
+    assert week16["state"] == "matchup"
+    assert week16["opponent_name"] == "Rivals"
+    assert week16["my_total"] == 27.25
+    # QB 18.0 + the in-house kicker 8.5, not Sleeper's 11.0 for him.
+    assert week16["opponent_total"] == 26.5
+
+
+def test_without_the_model_the_published_opponent_total_changes(monkeypatch, tmp_path):
+    _, week16 = _publish(monkeypatch, tmp_path, _stand_in_tables(with_model=False))
+    assert week16["opponent_total"] == 29.0

@@ -169,29 +169,37 @@ def _current_week_entries(today: str) -> list[dict]:
     return sorted(entries, key=lambda entry: (entry["league_key"], entry["season"]))
 
 
+def write_table(table: str, frame) -> list[dict]:
+    """Write one table's export files, one per key combination, and return their manifest
+    `available` entries."""
+    available = []
+    sort_by = _TABLE_SORT_BY[table]
+    table_rows = 0
+    file_count = 0
+    key_columns = _TABLE_KEY_COLUMNS.get(table, _KEY_COLUMNS)
+    for (league_key, season, week), group in partition_by_key(frame, key_columns).items():
+        rows = to_json_rows(group, sort_by)
+        path = EXPORT_PATH / table / league_key / f"{season}-{week}.json"
+        _write_json(path, rows)
+        console.archived(path, len(rows))
+        available.append({
+            "table": table, "league_key": league_key, "season": season, "week": week,
+        })
+        table_rows += len(rows)
+        file_count += 1
+    # One always-shown line per table, same guarantee every silver/gold step gets — the
+    # per-file console.archived calls above are exactly the archive chatter GOING_DEEP_QUIET
+    # is documented to suppress, so without this line a quiet build would print nothing at
+    # all for a table this step wrote.
+    console.table(table, table_rows, detail=f"across {file_count} files")
+    return available
+
+
 def build_export() -> None:
     available = []
 
-    for table, sort_by in _TABLE_SORT_BY.items():
-        frame = q(f"SELECT * FROM {table}")
-        table_rows = 0
-        file_count = 0
-        key_columns = _TABLE_KEY_COLUMNS.get(table, _KEY_COLUMNS)
-        for (league_key, season, week), group in partition_by_key(frame, key_columns).items():
-            rows = to_json_rows(group, sort_by)
-            path = EXPORT_PATH / table / league_key / f"{season}-{week}.json"
-            _write_json(path, rows)
-            console.archived(path, len(rows))
-            available.append({
-                "table": table, "league_key": league_key, "season": season, "week": week,
-            })
-            table_rows += len(rows)
-            file_count += 1
-        # One always-shown line per table, same guarantee every silver/gold step gets — the
-        # per-file console.archived calls above are exactly the archive chatter GOING_DEEP_QUIET
-        # is documented to suppress, so without this line a quiet build would print nothing at
-        # all for a table this step wrote.
-        console.table(table, table_rows, detail=f"across {file_count} files")
+    for table in _TABLE_SORT_BY:
+        available += write_table(table, q(f"SELECT * FROM {table}"))
 
     trade_rows = 0
     trade_files = _trade_inputs_files()
