@@ -116,6 +116,10 @@ run src.gold.weekly_projections
 # Needs league_settings, game_environment and weather; weekly_player_context and optimal_lineup
 # both rank kickers on it.
 run src.gold.kicker_punter_weekly
+# schedule_strength reads weekly_stats and schedules (silver), league_settings (first tier) and
+# sleeper_league/espn_league (silver, for each league's playoff start), and scores kickers with
+# kicker_punter_weekly's own kicker_points, so it needs only that module's code.
+run src.gold.schedule_strength
 run src.gold.ros_points
 run src.gold.waiver_rankings
 # waiver_bid_history (faab-history, #110) reads waiver_rankings for the players to price and

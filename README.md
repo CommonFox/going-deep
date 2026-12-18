@@ -411,6 +411,13 @@ network access of their own.
   and clears significance at every skill position (QB > RB > TE > WR, against the common TE-heaviest
   claim), confirmed across both leagues, but the epic's actual promotion bar (beating the vendor's own
   weekly projection) remains unanswerable pending the 2026 archive; see `notebooks/verdicts.ipynb`.
+- `src/gold/schedule_strength.py` — builds `schedule_strength`: for every team and position (QB, RB,
+  WR, TE, K), the mean points per game its remaining opponents have allowed that position this
+  season, rank 1 = most allowed, for rest of season and the playoff weeks separately, as of each week
+  played so far. Scored with `defense_vs_position`'s own per-game arithmetic and the kicker scoring
+  `kicker_punter_weekly` uses; D/ST has no league scoring yet and is absent. Display-only like
+  `defense_vs_position` (#132): it is what defenses have allowed, not a forecast. Exported per
+  (league, season, week) for the `/schedule-strength` page.
 - `src/gold/game_environment.py` — builds `game_environment`: one row per (season, week, team)
   describing implied scoring environment (`implied_team_total`, `implied_margin`, `gamescript_lean`)
   and kickoff conditions (`roof`/`temp`/`wind`), derived entirely from `schedules`' betting lines and
