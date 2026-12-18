@@ -2,8 +2,8 @@
  * a playoff-weeks average while weeks 15-17 remain, and the in-house kicker/punter projection in its
  * own column.
  *
- * Reads `streamer_projections` (src/gold/streamer_projections.py) for the current (league, season,
- * week) plus `optimal_lineup`/`optimal_lineup_bench` and `league_rosters` for the roster tag (Mine,
+ * Reads `streamer_projections` (src/gold/streamer_projections.py) for the newest as-of week the manifest
+ * holds for the league's season (the current week when none) plus `optimal_lineup`/`optimal_lineup_bench` and `league_rosters` for the roster tag (Mine,
  * Rostered or Free agent; league_rosters cannot tell On waivers from Free agent). Chips and CSV are
  * Rankings' own. A bye shows BYE and a number nobody published
  * shows as unknown, never zero. Sleeper's and the in-house numbers are never blended. */
