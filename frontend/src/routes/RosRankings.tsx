@@ -1,9 +1,11 @@
 /** Rest-of-Season Rankings — every QB/RB/WR/TE ranked by `trade_value` (rest-of-season points over
  * the position's replacement level, the one scale that compares positions), with ROS points,
- * points per remaining game, position chips, search, sort, Copy/CSV and the Mine / Free agent /
- * Rostered tag.
+ * points per remaining game, a schedule-strength rank, position chips, search, sort, Copy/CSV and
+ * the Mine / Free agent / Rostered tag.
  *
- * Reads `trade_value` (the newest file the manifest lists for the league) plus the same
+ * Reads `trade_value` (the newest file the manifest lists for the league), `schedule_strength` at
+ * the same key when the manifest lists it (its `ros` horizon, joined on team and position; a dash
+ * when absent), plus the same
  * `optimal_lineup`/`optimal_lineup_bench`/`waiver_rankings` exports Weekly Rankings tags from. The
  * platform toggle picks the league. Rank only: no verdict (roadmap #136). */
 
@@ -13,22 +15,27 @@ import { DataTable, type Column } from '../components/DataTable/DataTable'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
-import { fetchManifest } from '../lib/manifest'
+import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
 import { copyText, downloadCsv } from '../lib/csv'
 import { fetchRosterTagInputs } from '../lib/rankingShared'
 import { getRowKey } from '../lib/rowKey'
 import type { TradeValueRow } from '../lib/fixtures'
 import { ROSTER_TAG_LABELS, rosterTag, type Availability, type RosterTag } from '../lib/weeklyRankings'
-import { ROS_POSITION_CHIPS, filterPlayers, latestAvailable, overallRanks, rosCsv } from '../lib/rosRankings'
+import {
+  ROS_POSITION_CHIPS, filterPlayers, latestAvailable, overallRanks, rosCsv, scheduleStrengthLookup, sosRank,
+} from '../lib/rosRankings'
+import type { ScheduleStrengthRow } from '../lib/scheduleStrength'
 import styles from './RosRankings.module.css'
 
 type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
+  | { status: 'empty'; leagueKey: string }
   | {
       status: 'ready'
       rows: TradeValueRow[]
+      sos: Map<string, ScheduleStrengthRow>
       mine: Set<string>
       waivers: Map<string, Availability>
       season: number
@@ -36,6 +43,7 @@ type State =
     }
 
 const NO_ROWS: TradeValueRow[] = []
+const NO_SOS = new Map<string, ScheduleStrengthRow>()
 
 function unknown(text = '—') {
   return <span className="unknown">{text}</span>
@@ -61,13 +69,20 @@ export function RosRankings() {
       try {
         const manifest = await fetchManifest()
         const key = latestAvailable(manifest, 'trade_value', leagueKey)
-        if (!key) throw new Error(`no rest-of-season values published for league "${leagueKey}"`)
+        if (!key) {
+          if (!cancelled) setState({ status: 'empty', leagueKey })
+          return
+        }
         const rows = await fetchExportFile<TradeValueRow[]>(tableFilePath('trade_value', key))
         // Tag files are read at trade_value's own week: waiver_rankings is built at that week, so
         // reading the schedule's current week instead would tag every free agent as rostered.
         const { mine, waivers } = await fetchRosterTagInputs(manifest, key)
+        const sosRows = isAvailable(manifest, 'schedule_strength', key)
+          ? await fetchExportFile<ScheduleStrengthRow[]>(tableFilePath('schedule_strength', key))
+          : []
+        const sos = scheduleStrengthLookup(sosRows)
 
-        if (!cancelled) setState({ status: 'ready', rows, mine, waivers, season: key.season, week: key.week })
+        if (!cancelled) setState({ status: 'ready', rows, sos, mine, waivers, season: key.season, week: key.week })
       } catch (error) {
         if (!cancelled) {
           setState({ status: 'error', message: error instanceof Error ? error.message : String(error) })
@@ -82,6 +97,7 @@ export function RosRankings() {
   }, [leagueKey, retryToken])
 
   const rows = state.status === 'ready' ? state.rows : NO_ROWS
+  const sos = state.status === 'ready' ? state.sos : NO_SOS
   const ranks = useMemo(() => overallRanks(rows), [rows])
   const tags = useMemo(() => {
     const map = new Map<string, RosterTag | null>()
@@ -120,6 +136,13 @@ export function RosRankings() {
       },
       { key: 'value', header: 'Trade value', sortable: true, accessor: (r) => r.trade_value, render: (r) => one(r.trade_value) },
       {
+        key: 'sos',
+        header: 'SOS',
+        sortable: true,
+        accessor: (r) => sosRank(sos, r),
+        render: (r) => sosRank(sos, r) ?? unknown(),
+      },
+      {
         key: 'roster',
         header: 'Roster',
         render: (r) => {
@@ -129,10 +152,13 @@ export function RosRankings() {
         },
       },
     ],
-    [ranks, tags],
+    [ranks, tags, sos],
   )
 
   if (state.status === 'loading') return <LoadingState label="Loading rest-of-season rankings…" />
+  if (state.status === 'empty') {
+    return <EmptyState message={`No rest-of-season values for ${state.leagueKey} yet.`} />
+  }
   if (state.status === 'error') {
     return <ErrorState message={state.message} onRetry={() => setRetryToken((token) => token + 1)} />
   }
@@ -145,6 +171,7 @@ export function RosRankings() {
       filtered.slice().sort((a, b) => (ranks.get(a.player_id) ?? Infinity) - (ranks.get(b.player_id) ?? Infinity)),
       ranks,
       tags,
+      sos,
     )
 
   const copyCsv = async () => setCopyStatus(await copyText(csv(), filtered.length))
@@ -154,7 +181,7 @@ export function RosRankings() {
     <div className={styles.page}>
       <h1>Rest-of-Season Rankings</h1>
       <p className="mono caption">
-        As of week {week} · {season} season · ranked on trade value: ROS points over the position's replacement level
+        As of week {week} · {season} season · ranked on trade value: ROS points over the position's replacement level · SOS: rank of remaining opponents' points allowed, 1 = softest
       </p>
 
       <div className={styles.controls}>

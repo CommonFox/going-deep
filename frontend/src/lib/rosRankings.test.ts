@@ -15,13 +15,19 @@
  *    a name with a comma is quoted; nulls are empty cells; values are written as the table shows
  *    them (one decimal).
  *
+ * Schedule strength (`scheduleStrengthLookup`, and the SOS column of `rosCsv`):
+ * 7. A player's cell is the `ros`-horizon row for his team and position (playoffs rows and other
+ *    teams/positions never match); the figure is that row's league rank, 1 = softest remaining
+ *    schedule. No file (empty lookup) or no row for the pair -> an empty CSV cell.
+ *
  * Latest file (`latestAvailable`):
  * 6. The newest (season, week) entry for the table and league; another league's or table's newer
  *    entries do not count; none -> null.
  */
 
 import { describe, expect, it } from 'vitest'
-import { filterPlayers, latestAvailable, overallRanks, rosCsv } from './rosRankings'
+import { filterPlayers, latestAvailable, overallRanks, rosCsv, scheduleStrengthLookup } from './rosRankings'
+import type { ScheduleStrengthRow } from './scheduleStrength'
 import type { TradeValueRow } from './fixtures'
 import type { Manifest } from './manifest'
 
@@ -81,11 +87,40 @@ describe('rosCsv', () => {
     ]
     const ranks = new Map([['a', 1]])
     const tags = new Map<string, 'mine' | null>([['a', 'mine'], ['b', null]])
-    expect(rosCsv(rows, ranks, tags).split('\n')).toEqual([
-      'Rank,Player,Pos,Team,Pos rank,ROS points,Per game,Trade value,Roster',
-      '1,"Last, First",QB,KC,3,250.0,25.0,50.0,Mine',
-      ',Player b,RB,,,,,,',
+    expect(rosCsv(rows, ranks, tags, new Map()).split('\n')).toEqual([
+      'Rank,Player,Pos,Team,Pos rank,ROS points,Per game,Trade value,SOS rank,Roster',
+      '1,"Last, First",QB,KC,3,250.0,25.0,50.0,,Mine',
+      ',Player b,RB,,,,,,,',
     ])
+  })
+  it('writes the schedule-strength rank where the team and position have one', () => {
+    const rows = [row('a', 'QB', 50), row('b', 'RB', 40)]
+    const sos = scheduleStrengthLookup([sosRow('KC', 'QB', 'ros', 7)])
+    const lines = rosCsv(rows, new Map(), new Map(), sos).split('\n')
+    expect(lines[1]).toBe(',Player a,QB,KC,1,150.0,15.0,50.0,7,')
+    expect(lines[2]).toBe(',Player b,RB,KC,1,140.0,14.0,40.0,,')
+  })
+})
+
+function sosRow(team: string, position: string, horizon: 'ros' | 'playoffs', rank: number | null): ScheduleStrengthRow {
+  return {
+    league_key: 'sleeper', season: 2026, week: 4, team, position, horizon, first_week: 5, last_week: 18,
+    games: 10, games_rated: 10, avg_points_allowed: 18, vs_league_avg_ratio: 1.02, rank,
+  }
+}
+
+describe('scheduleStrengthLookup', () => {
+  it('keeps only ros rows, keyed by team and position', () => {
+    const lookup = scheduleStrengthLookup([
+      sosRow('KC', 'QB', 'ros', 7),
+      sosRow('KC', 'QB', 'playoffs', 30),
+      sosRow('KC', 'RB', 'ros', 12),
+      sosRow('BAL', 'QB', 'playoffs', 3),
+    ])
+    expect(lookup.get('KC|QB')?.rank).toBe(7)
+    expect(lookup.get('KC|RB')?.rank).toBe(12)
+    expect(lookup.has('BAL|QB')).toBe(false)
+    expect(lookup.size).toBe(2)
   })
 })
 

@@ -19,7 +19,7 @@ stale) against fixture data — the place to eyeball a theme or component change
 `/lineup` is the real lineup optimizer (#128). `/waiver` is the real waiver board (#129).
 `/weekly-rankings` ranks every player projected this week, with a game strip and a compare rail.
 `/stat-projections` shows each player's projected passing, rushing and receiving line for the week.
-`/ros-rankings` ranks every QB/RB/WR/TE on rest-of-season value over replacement (`trade_value`), with position chips, search and CSV.
+`/ros-rankings` ranks every QB/RB/WR/TE on rest-of-season value over replacement (`trade_value`), with ROS points, a schedule-strength rank (from `schedule_strength`, a dash when that file is missing), position chips, search and CSV.
 
 Navigation is four section hubs (`/my-league`, `/this-week`, `/rest-of-season`, `/stats`). To add a page,
 add one entry to `TOOLS` in `src/routes/registry.tsx`: its route, hub card, nav highlight and back link

@@ -1,14 +1,16 @@
 /** Pure logic behind `/ros-rankings`: everything is derived from `trade_value` rows (which carry
  * `ros_points`, see src/gold/trade_value.py) plus the same roster-tag inputs Weekly Rankings uses.
  *
- * Ranked on `trade_value`, the one scale that compares positions; `ros_points` is shown beside it
- * because a raw projection is what a QB and an RB cannot be compared on. Rank only, no verdict
- * (roadmap #136). */
+ * Ranked on `trade_value`, the one scale that compares positions. `ros_points` is shown for context
+ * but not ranked on, because raw projections do not compare across positions. The schedule-strength
+ * column is the `ros`-horizon rank from `schedule_strength` (1 = softest remaining schedule), shown
+ * for context only. Rank only, no verdict (roadmap #136). */
 
 import type { TradeValueRow } from './fixtures'
 import type { AvailableEntry, Manifest } from './manifest'
 import { csvCell } from './csv'
 import { rankByScore } from './rankingShared'
+import type { ScheduleStrengthRow } from './scheduleStrength'
 import { FLEX_POSITIONS, ROSTER_TAG_LABELS, type RosterTag } from './weeklyRankings'
 
 // `trade_value` holds only the positions `ros_points` does, so no K/DST/P chips.
@@ -33,19 +35,31 @@ export function filterPlayers(rows: TradeValueRow[], position: string, query: st
   })
 }
 
+/** `ros`-horizon schedule-strength rows keyed `TEAM|POS`. */
+export function scheduleStrengthLookup(rows: ScheduleStrengthRow[]): Map<string, ScheduleStrengthRow> {
+  const lookup = new Map<string, ScheduleStrengthRow>()
+  for (const entry of rows) if (entry.horizon === 'ros') lookup.set(`${entry.team}|${entry.position}`, entry)
+  return lookup
+}
+
+export function sosRank(lookup: Map<string, ScheduleStrengthRow>, row: TradeValueRow): number | null {
+  return lookup.get(`${row.team}|${row.position}`)?.rank ?? null
+}
+
 const one = (value: number | null) => (value == null ? null : value.toFixed(1))
 
 export function rosCsv(
   rows: TradeValueRow[],
   ranks: Map<string, number>,
   tags: Map<string, RosterTag | null>,
+  sos: Map<string, ScheduleStrengthRow>,
 ): string {
-  const header = ['Rank', 'Player', 'Pos', 'Team', 'Pos rank', 'ROS points', 'Per game', 'Trade value', 'Roster']
+  const header = ['Rank', 'Player', 'Pos', 'Team', 'Pos rank', 'ROS points', 'Per game', 'Trade value', 'SOS rank', 'Roster']
   const lines = rows.map((row) => {
     const tag = tags.get(row.player_id)
     return [
       ranks.get(row.player_id), row.player_name, row.position, row.team, row.position_rank,
-      one(row.ros_points), one(row.ros_points_per_game), one(row.trade_value),
+      one(row.ros_points), one(row.ros_points_per_game), one(row.trade_value), sosRank(sos, row),
       tag ? ROSTER_TAG_LABELS[tag] : null,
     ].map(csvCell).join(',')
   })
