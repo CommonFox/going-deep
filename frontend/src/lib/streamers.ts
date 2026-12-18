@@ -145,13 +145,51 @@ export function streamersCsv(
   return [header.join(','), ...lines].join('\n')
 }
 
+/** The newest week `table` has a file for in one league and season. */
+export function latestTableWeek(manifest: Manifest, table: string, leagueKey: string, season: number): number | null {
+  const weeks = manifest.available
+    .filter((entry) => entry.table === table && entry.league_key === leagueKey && entry.season === season)
+    .map((entry) => entry.week)
+  return weeks.length === 0 ? null : Math.max(...weeks)
+}
+
 /** The newest as-of week the export holds streamer rows for. Not `current_week.json`'s week: that is
  * derived from game dates, while the table is built for Sleeper's own current week, and the two can
  * differ for a day or two around a Monday night game. The table's windows are relative to its own
  * as-of week, so it is the one to label the page with. */
 export function latestStreamerWeek(manifest: Manifest, leagueKey: string, season: number): number | null {
-  const weeks = manifest.available
-    .filter((entry) => entry.table === 'streamer_projections' && entry.league_key === leagueKey && entry.season === season)
-    .map((entry) => entry.week)
-  return weeks.length === 0 ? null : Math.max(...weeks)
+  return latestTableWeek(manifest, 'streamer_projections', leagueKey, season)
+}
+
+/** The subset of a `league_rosters` row the tag reads. */
+export interface LeagueRosterRow {
+  player_id: string | null
+  position: string
+  is_mine: boolean
+}
+
+export interface RosteredIds {
+  mine: Set<string>
+  rostered: Set<string>
+}
+
+/** Every resolved player some team holds. A rostered player the crosswalk could not resolve has a
+ * null `player_id` and cannot be matched, so he reads as a free agent here. */
+export function rosteredIds(rows: LeagueRosterRow[]): RosteredIds {
+  const ids: RosteredIds = { mine: new Set(), rostered: new Set() }
+  for (const row of rows) {
+    if (!row.player_id) continue
+    ids.rostered.add(row.player_id)
+    if (row.is_mine) ids.mine.add(row.player_id)
+  }
+  return ids
+}
+
+/** Mine, Rostered or Free agent for a kicker, defense or punter, from the league's rosters.
+ * `rostered` is null when no `league_rosters` file exists, which is unknown, not Free agent.
+ * league_rosters cannot tell On waivers from Free agent, so that tag never appears here. */
+export function streamerTag(playerId: string, mine: Set<string>, rostered: RosteredIds | null): RosterTag | null {
+  if (mine.has(playerId) || rostered?.mine.has(playerId)) return 'mine'
+  if (rostered == null) return null
+  return rostered.rostered.has(playerId) ? 'rostered' : 'free_agent'
 }

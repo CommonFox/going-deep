@@ -3,8 +3,9 @@
  * own column.
  *
  * Reads `streamer_projections` (src/gold/streamer_projections.py) for the current (league, season,
- * week) plus `optimal_lineup`/`optimal_lineup_bench` for the "Mine" tag. Position chips, roster tag
- * and CSV are Rankings' own (lib/weeklyRankings.ts). A bye shows BYE and a number nobody published
+ * week) plus `optimal_lineup`/`optimal_lineup_bench` and `league_rosters` for the roster tag (Mine,
+ * Rostered or Free agent; league_rosters cannot tell On waivers from Free agent). Chips and CSV are
+ * Rankings' own. A bye shows BYE and a number nobody published
  * shows as unknown, never zero. Sleeper's and the in-house numbers are never blended. */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -20,12 +21,17 @@ import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
 import { getRowKey } from '../lib/rowKey'
 import type { OptimalLineupRow } from '../lib/fixtures'
 import type { BenchRow } from '../lib/lineupColumns'
-import { ROSTER_TAG_LABELS, rosterTag, type RosterTag } from '../lib/weeklyRankings'
+import { ROSTER_TAG_LABELS, type RosterTag } from '../lib/weeklyRankings'
 import {
   STREAMER_CHIPS,
   buildStreamers,
   filterStreamers,
   latestStreamerWeek,
+  latestTableWeek,
+  rosteredIds,
+  streamerTag,
+  type LeagueRosterRow,
+  type RosteredIds,
   playoffWeeks,
   shownWeeks,
   streamersCsv,
@@ -38,10 +44,9 @@ import styles from './WeeklyRankings.module.css'
 type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; rows: StreamerProjectionRow[]; mine: Set<string>; season: number; week: number }
+  | { status: 'ready'; rows: StreamerProjectionRow[]; mine: Set<string>; rostered: RosteredIds | null; season: number; week: number }
 
 const NO_ROWS: StreamerProjectionRow[] = []
-const NO_WAIVERS = new Map<string, 'free_agent' | 'on_waivers'>()
 
 function unknown(text = 'unknown') {
   return <span className="unknown">{text}</span>
@@ -79,15 +84,19 @@ export function Streamers() {
 
         const asOfWeek = latestStreamerWeek(manifest, leagueKey, current.season)
         const streamerKey = { ...current, week: asOfWeek ?? current.week }
-        const [rows, lineup, bench] = await Promise.all([
+        const rosterWeek = latestTableWeek(manifest, 'league_rosters', leagueKey, current.season)
+        const [rows, lineup, bench, rosterRows] = await Promise.all([
           fetchIfAvailable<StreamerProjectionRow>('streamer_projections', streamerKey),
           fetchIfAvailable<OptimalLineupRow>('optimal_lineup'),
           fetchIfAvailable<BenchRow>('optimal_lineup_bench'),
+          rosterWeek == null
+            ? Promise.resolve(null)
+            : fetchIfAvailable<LeagueRosterRow>('league_rosters', { ...current, week: rosterWeek }),
         ])
         const mine = new Set<string>()
         for (const entry of [...lineup, ...bench]) if (entry.player_id) mine.add(entry.player_id)
 
-        if (!cancelled) setState({ status: 'ready', rows, mine, season: current.season, week: streamerKey.week })
+        if (!cancelled) setState({ status: 'ready', rows, mine, rostered: rosterRows ? rosteredIds(rosterRows) : null, season: current.season, week: streamerKey.week })
       } catch (error) {
         if (!cancelled) {
           setState({ status: 'error', message: error instanceof Error ? error.message : String(error) })
@@ -109,7 +118,7 @@ export function Streamers() {
     const map = new Map<string, RosterTag | null>()
     if (state.status !== 'ready') return map
     for (const player of players) {
-      map.set(player.player_id, rosterTag(player.player_id, player.position, state.mine, NO_WAIVERS))
+      map.set(player.player_id, streamerTag(player.player_id, state.mine, state.rostered))
     }
     return map
   }, [state, players])

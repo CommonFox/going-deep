@@ -4,6 +4,9 @@ import {
   buildStreamers,
   filterStreamers,
   latestStreamerWeek,
+  latestTableWeek,
+  streamerTag,
+  rosteredIds,
   playoffWeeks,
   shownWeeks,
   streamersCsv,
@@ -210,5 +213,39 @@ describe('the window near the end of the season', () => {
     expect(streamersCsv(built, new Map(), 16).split('\n')[0]).toBe(
       'Player,Team,Pos,Week 16,Week 17,Average (weeks 16-17),Playoff average (weeks 16-17),In-house (week 16),Roster',
     )
+  })
+})
+
+describe('latestTableWeek', () => {
+  it('finds the newest week of any table for one league and season', () => {
+    const entry = (table: string, week: number) => ({ table, league_key: 'espn', season: 2026, week })
+    const manifest = { built_at: '', schema_version: 1, available: [entry('league_rosters', 4), entry('league_rosters', 6), entry('optimal_lineup', 9)] }
+    expect(latestTableWeek(manifest, 'league_rosters', 'espn', 2026)).toBe(6)
+    expect(latestTableWeek(manifest, 'league_rosters', 'sleeper', 2026)).toBeNull()
+  })
+})
+
+describe('streamerTag', () => {
+  const rostered = rosteredIds([
+    { player_id: 'K2', position: 'K', is_mine: false },
+    { player_id: 'SF', position: 'DST', is_mine: false },
+    { player_id: null, position: 'K', is_mine: false },
+  ])
+  it('is Mine for a player on my own roster, whatever the league rosters say', () => {
+    expect(streamerTag('K1', new Set(['K1']), rostered)).toBe('mine')
+  })
+  it('is Mine for my team in league_rosters too', () => {
+    const mineRostered = rosteredIds([{ player_id: 'K5', position: 'K', is_mine: true }])
+    expect(streamerTag('K5', new Set(), mineRostered)).toBe('mine')
+  })
+  it('is Rostered for a kicker or defense another team holds', () => {
+    expect(streamerTag('K2', new Set(), rostered)).toBe('rostered')
+    expect(streamerTag('SF', new Set(), rostered)).toBe('rostered')
+  })
+  it('is Free agent for one no team holds', () => {
+    expect(streamerTag('K3', new Set(), rostered)).toBe('free_agent')
+  })
+  it('is unknown when no league_rosters file exists, not Free agent', () => {
+    expect(streamerTag('K3', new Set(), null)).toBeNull()
   })
 })
