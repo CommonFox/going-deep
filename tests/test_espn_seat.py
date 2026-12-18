@@ -98,12 +98,13 @@ def test_a_slot_the_league_does_not_start_is_not_reported_as_one():
     assert "SUPER_FLEX" not in slots
 
 
-# 7. An SWID that owns no team in this league raises, naming it.
-def test_an_swid_that_owns_no_team_raises_and_names_it():
+# 7. An SWID that owns no team in this league raises, without echoing the cookie value.
+def test_an_swid_that_owns_no_team_raises_without_naming_it():
     stranger = "{99999999-9999-9999-9999-999999999999}"
     with pytest.raises(ValueError) as caught:
         resolve_seat(league(), stranger)
-    assert stranger in str(caught.value)
+    assert "owns no team" in str(caught.value)
+    assert stranger not in str(caught.value)
 
 
 # 8. A draft that hasn't opened yet raises rather than trusting a provisional pickOrder — ESPN

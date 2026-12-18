@@ -80,42 +80,58 @@ def fetch_forecasts(today: str | None = None) -> None:
         if game.stadium_id not in _STADIUMS:
             console.note(f"weather: no coordinates for {game.stadium_id} ({game.game_id})")
             continue
-        latitude, longitude = _STADIUMS[game.stadium_id]
-        try:
-            response = requests.get(
-                _FORECAST_URL,
-                params={
-                    "latitude": latitude,
-                    "longitude": longitude,
-                    "hourly": "temperature_2m",
-                    "temperature_unit": "fahrenheit",
-                    # `gametime` is Eastern, so ask for the hours in Eastern too.
-                    "timezone": "America/New_York",
-                    "start_date": game.gameday,
-                    "end_date": game.gameday,
-                },
-                timeout=30,
-            )
-            response.raise_for_status()
-        except requests.RequestException as error:
-            console.note(f"weather: no forecast for {game.game_id}: {error}")
-            continue
+        archive_forecast(game, *_STADIUMS[game.stadium_id])
+
+
+def archive_forecast(game, latitude: float, longitude: float) -> None:
+    """Archive one game's forecast. A failed request archives a blank temperature instead.
+
+    `load_forecasts` takes each game's newest snapshot, so skipping a failed game would leave an
+    older forecast standing in for today's. The blank supersedes it, and the projection treats the
+    game as not cold.
+    """
+    try:
+        response = requests.get(
+            _FORECAST_URL,
+            params={
+                "latitude": latitude,
+                "longitude": longitude,
+                "hourly": "temperature_2m",
+                "temperature_unit": "fahrenheit",
+                # `gametime` is Eastern, so ask for the hours in Eastern too.
+                "timezone": "America/New_York",
+                "start_date": game.gameday,
+                "end_date": game.gameday,
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+    except requests.RequestException as error:
+        console.note(f"weather: no forecast for {game.game_id}, temperature left blank: {error}")
+        temp = None
+    else:
         temp = kickoff_temperature(response.json(), game.gameday, game.gametime)
         if temp is None:
-            continue
-        snapshots.save_json_snapshot(
-            RAW_DIR, f"forecast_{game.game_id}",
-            [{"game_id": game.game_id, "kickoff": f"{game.gameday} {game.gametime}", "temp": temp}],
-        )
+            return
+    snapshots.save_json_snapshot(
+        RAW_DIR, f"forecast_{game.game_id}",
+        [{"game_id": game.game_id, "kickoff": f"{game.gameday} {game.gametime}", "temp": temp}],
+    )
+
+
+def latest_forecasts(raw_dir: Path) -> dict[str, dict]:
+    """Each game's most recently archived forecast row, with its `captured_at`."""
+    latest = {}
+    # Sorted by name, which within one game is capture order.
+    for path in sorted(raw_dir.glob("forecast_*.json")):
+        for row in json.loads(path.read_text()):
+            latest[row["game_id"]] = {**row, "captured_at": snapshots.captured_at_of(path)}
+    return latest
 
 
 def load_forecasts() -> None:
     """Load each game's most recent archived forecast. Never touches the network."""
-    latest = {}
-    # Sorted by name, which within one game is capture order.
-    for path in sorted(RAW_DIR.glob("forecast_*.json")):
-        for row in json.loads(path.read_text()):
-            latest[row["game_id"]] = {**row, "captured_at": snapshots.captured_at_of(path)}
+    latest = latest_forecasts(RAW_DIR)
     frame = pd.DataFrame(list(latest.values()), columns=[*_COLUMNS, "captured_at"]).astype(
         {"game_id": str, "kickoff": str, "temp": float, "captured_at": str}
     )

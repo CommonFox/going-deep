@@ -33,6 +33,7 @@ import pandas as pd
 import requests
 
 from src import console
+from src.silver.archive_fallback import archived_or_raise
 
 RAW_DIR = Path("data/raw/fantasyfootballcalculator")
 WAREHOUSE_PATH = Path("data/warehouse.duckdb")
@@ -51,14 +52,17 @@ _REQUEST_DELAY_SECONDS = 0.5
 
 def fetch_adp(scoring_format: str, season: int) -> Path:
     """Fetch one scoring-format/season of ADP and save the raw response to JSON."""
-    response = requests.get(
-        f"{BASE_URL}/adp/{scoring_format}", params={"teams": TEAMS, "year": season}
-    )
-    response.raise_for_status()
+    raw_path = RAW_DIR / f"adp_{scoring_format}_{season}.json"
+    try:
+        response = requests.get(
+            f"{BASE_URL}/adp/{scoring_format}", params={"teams": TEAMS, "year": season}
+        )
+        response.raise_for_status()
+    except requests.RequestException as error:
+        return archived_or_raise(raw_path, "fantasyfootballcalculator", error)
     time.sleep(_REQUEST_DELAY_SECONDS)
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)
-    raw_path = RAW_DIR / f"adp_{scoring_format}_{season}.json"
     raw_path.write_text(json.dumps(response.json()))
     console.archived(raw_path)
     return raw_path

@@ -130,7 +130,7 @@ def resolve_espn_roster(teams: pd.DataFrame, ownership: pd.DataFrame, swid: str)
     ]
     if owned.empty:
         raise ValueError(
-            f"SWID {swid} owns no team in espn_teams. Check ESPN_S2/SWID in .env against the "
+            "The configured ESPN SWID owns no team in espn_teams. Check ESPN_S2/SWID in .env against the "
             "account that's actually in this league."
         )
     team_id = int(owned.iloc[0]["id"])
@@ -140,7 +140,7 @@ def resolve_espn_roster(teams: pd.DataFrame, ownership: pd.DataFrame, swid: str)
     ]
     if mine.empty:
         raise ValueError(
-            f"ESPN team {team_id} (SWID {swid}) owns no players in espn_player_ownership. Either "
+            f"ESPN team {team_id} (the configured SWID) owns no players in espn_player_ownership. Either "
             "the wrong SWID or league is configured, or this build predates the draft."
         )
 

@@ -9,7 +9,7 @@ import pandas as pd
 import requests
 
 from src import console
-from src.silver import snapshots
+from src.silver import fetch_log, snapshots
 
 RAW_DIR = Path("data/raw/sleeper")
 WAREHOUSE_PATH = Path("data/warehouse.duckdb")
@@ -71,6 +71,7 @@ def load_league(raw_path: Path) -> None:
 def fetch_rosters(league_id: str) -> Path:
     """Fetch team rosters (owned players, roster settings) and save raw to JSON."""
     data = _get(f"/league/{league_id}/rosters")
+    fetch_log.record("sleeper_rosters")
     return _save_raw_json(data, f"rosters_{league_id}")
 
 
@@ -257,6 +258,7 @@ def fetch_projections(season: int, weeks: list[int]) -> Path:
         for row in week_rows:
             row["week"] = week
         rows.extend(week_rows)
+    fetch_log.record("sleeper_projections")
     path, is_new = snapshots.save_json_snapshot(RAW_DIR, f"projections_{season}", rows)
     if is_new:
         console.archived(path, len(rows))

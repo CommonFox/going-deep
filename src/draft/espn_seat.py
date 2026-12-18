@@ -53,12 +53,12 @@ def _slots(counts: dict) -> dict[str, int]:
 
 
 def _my_team_id(teams: list[dict], swid: str) -> int:
-    """The ESPN team ID my SWID owns, or a refusal naming the SWID that owns nothing."""
+    """The ESPN team ID my SWID owns, or a refusal that says the configured SWID owns nothing, without echoing it."""
     for team in teams:
         if swid in (team.get("owners") or []):
             return int(team["id"])
     raise ValueError(
-        f"SWID {swid} owns no team in this league. Check ESPN_S2/SWID in .env against the "
+        "The configured ESPN SWID owns no team in this league. Check ESPN_S2/SWID in .env against the "
         "account that's actually in this league."
     )
 

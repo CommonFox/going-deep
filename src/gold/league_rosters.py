@@ -184,7 +184,7 @@ def resolve_espn_teams(
     owned = teams.loc[teams["owners"].apply(lambda owners: owners is not None and swid in owners)]
     if owned.empty:
         raise ValueError(
-            f"SWID {swid} owns no team in espn_teams. Check ESPN_S2/SWID in .env against the "
+            "The configured ESPN SWID owns no team in espn_teams. Check ESPN_S2/SWID in .env against the "
             "account that's actually in this league."
         )
     my_team_id = int(owned.iloc[0]["id"])
