@@ -242,3 +242,47 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.tabs,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 1.5);
+  margin: calc(var(--space) * 3) 0;
+}
+
+.tab[aria-current='page'],
+.option[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 40), 1fr));
+  gap: calc(var(--space) * 3);
+  margin: calc(var(--space) * 4) 0;
+}
+
+.filters .field {
+  max-width: none;
+}
+
+.protect {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 2);
+  margin-bottom: calc(var(--space) * 4);
+}
+
+.rowActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+}
+
+a.button {
+  text-decoration: none;
+  display: inline-block;
+}

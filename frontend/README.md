@@ -22,6 +22,9 @@ stale) against fixture data — the place to eyeball a theme or component change
 `/ros-rankings` ranks every QB/RB/WR/TE on rest-of-season value over replacement (`trade_value`), with ROS points, a schedule-strength rank (from `schedule_strength`, a dash when that file is missing), position chips, search and CSV.
 `/streamers` lists kickers, defenses and punters for this week and the next two (through week 17), with
 an average, a playoff-weeks average, and the in-house kicker/punter projection beside Sleeper's.
+`/trades` is the trade calculator, with two more tabs fed by `trade_suggestions`: Suggested trades (Both gain
+and Best for me, filters, a per-player protect toggle held only in page state, at most two rows per player
+received with the rest under "more like this", and Open into the calculator through its URL) and Targets.
 
 Navigation is four section hubs (`/my-league`, `/this-week`, `/rest-of-season`, `/stats`). To add a page,
 add one entry to `TOOLS` in `src/routes/registry.tsx`: its route, hub card, nav highlight and back link
