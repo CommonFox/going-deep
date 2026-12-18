@@ -89,10 +89,14 @@ def test_package_padded_with_a_bench_player_i_receive_collapses_too():
     assert _find(packages, ["rbB"], ["rbD", "wrF"]) is None
 
 
-def test_scan_counts_report_collapsed_and_kept_packages():
-    result = scan_opponent(**BOTH)
-    assert result["counts"]["collapsed"] >= 2
-    assert result["counts"]["kept"] == len(result["packages"])
+def test_scan_counts_match_the_hand_enumeration_of_the_both_case():
+    # Positive for me: 26. Of those, 12 are a smaller trade plus a bench player and collapse:
+    # all four 2-for-1 (give a starter and a bench player for one WR), rbA or rbB for two players
+    # where the extra one never starts (4), and rbA+wrC or rbB+wrC for rbD plus a WR (4).
+    # Kept 14: six 1-for-1, five 1-for-2, three 2-for-2; both-gain 5: rbA or rbB for wrE or wrF,
+    # and rbA+rbB for rbD+wrE (me +1 a week, them +5).
+    counts = scan_opponent(**BOTH)["counts"]
+    assert (counts["positive"], counts["collapsed"], counts["kept"], counts["both_gain"]) == (26, 12, 14, 5)
 
 
 # Slots: two WR. Mine: w1 6, w2 5, roster limit 2. Theirs: x 10, y 9, z 1, limit 3.

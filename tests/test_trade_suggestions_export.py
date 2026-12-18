@@ -9,6 +9,7 @@ import gzip
 import json
 import random
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -51,6 +52,9 @@ def _frame(opponents=3, per_opponent=40, seed=7) -> pd.DataFrame:
         rows += packages
     frame = pd.DataFrame(rows)
     frame["both_gain_rank"] = frame["both_gain_rank"].astype("Int64")
+    # DuckDB hands VARCHAR[] columns back as numpy arrays, which json.dumps refuses.
+    for column in ("give_ids", "get_ids", "my_dropped", "their_dropped"):
+        frame[column] = frame[column].apply(lambda ids: np.array(ids, dtype=object))
     return frame
 
 
