@@ -15,7 +15,7 @@ replacement-level constant, so a drop decision doesn't run on memory of draft-da
 `waiver_rankings.py` documents for `free_agents.platform_player_id` — neither is the warehouse's
 canonical `player_id` (gsis_id, or a team abbreviation for `DST`). Resolved through the identical
 `sleeper_identity`/`espn_identity` crosswalk built off `draft_board`'s `sleeper_id`/`espn_id`
-columns, rather than re-derived a third time.
+columns (and, for Sleeper, the ids `weekly_projections` resolved beyond the board), rather than re-derived a third time.
 
 ## The grain is `platform_player_id`, not `player_id`
 
@@ -95,8 +95,11 @@ WITH current_week AS (
     SELECT CAST(season AS BIGINT) AS season, week FROM sleeper_nfl_state
 ),
 sleeper_identity AS (
-    SELECT sleeper_id, ANY_VALUE(player_id) AS player_id
-    FROM draft_board WHERE sleeper_id IS NOT NULL GROUP BY sleeper_id
+    SELECT sleeper_id, ANY_VALUE(player_id) AS player_id FROM (
+        SELECT sleeper_id, player_id FROM draft_board
+        UNION ALL
+        SELECT sleeper_id, player_id FROM weekly_projections
+    ) WHERE sleeper_id IS NOT NULL GROUP BY sleeper_id
 ),
 espn_identity AS (
     SELECT espn_id, ANY_VALUE(player_id) AS player_id

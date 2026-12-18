@@ -2,12 +2,12 @@
 projected passing, rushing and receiving stat line and the team's implied total.
 
 Pure warehouse-to-warehouse SQL — no fetch step, no network. Built from `sleeper_projection_stats`
-(the archived stat line `sleeper.load_projections` keeps), `draft_board` for identity and
-`game_environment` for the implied total.
+(the archived stat line `sleeper.load_projections` keeps), `weekly_projections` for identity and
+the week's own team, and `game_environment` for the implied total.
 
-Identity goes through `draft_board.sleeper_id`, the same crosswalk `weekly_projections` uses, so a
-player Sleeper projects but no season-total source covers has no row here either. The table is
-per `league_key` only because the export partitions every table that way; the stat line itself is
+Identity and `team` come from `weekly_projections.sleeper_id`, which resolves a player through the
+draft board, then the nflverse crosswalk, so a player who moved after the draft shows his new team
+and that team's implied total. The table is per `league_key` (`draft_board`'s leagues) only because the export partitions every table that way; the stat line itself is
 the same in both leagues, so it is not rescored.
 
 Only QB/RB/WR/TE: a kicker's or defense's stats are other columns the page does not show. A
@@ -32,16 +32,27 @@ _ANY_STAT = " OR ".join(f"s.{column} IS NOT NULL" for column in STAT_LINE_COLUMN
 
 _BUILD_SQL = f"""
 CREATE OR REPLACE TABLE weekly_stat_projections AS
+WITH leagues AS (
+    SELECT DISTINCT league_key FROM draft_board
+),
+-- `weekly_projections` holds a player-week once per scoring basis with the same identity and team on
+-- both, so one basis is enough to read them.
+weekly AS (
+    SELECT player_id, player_name, position, team, sleeper_id, season, week
+    FROM weekly_projections WHERE scoring = 'ppr'
+)
 SELECT
-    db.league_key, db.player_id, db.player_name, db.position, db.team,
+    leagues.league_key, wp.player_id, wp.player_name, wp.position, wp.team,
     CAST(s.season AS BIGINT) AS season, s.week, normalize_team(s.opponent) AS opponent,
     ge.implied_team_total,
     {_STAT_SELECT}
 FROM sleeper_projection_stats s
-JOIN draft_board db ON db.sleeper_id = s.sleeper_id
+JOIN weekly wp
+    ON wp.sleeper_id = s.sleeper_id AND wp.season = CAST(s.season AS BIGINT) AND wp.week = s.week
+CROSS JOIN leagues
 LEFT JOIN game_environment ge
-    ON ge.season = CAST(s.season AS BIGINT) AND ge.week = s.week AND ge.team = db.team
-WHERE db.position IN ('QB', 'RB', 'WR', 'TE') AND ({_ANY_STAT})
+    ON ge.season = wp.season AND ge.week = wp.week AND ge.team = wp.team
+WHERE wp.position IN ('QB', 'RB', 'WR', 'TE') AND ({_ANY_STAT})
 """
 
 

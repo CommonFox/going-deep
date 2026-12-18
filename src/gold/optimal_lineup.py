@@ -17,10 +17,10 @@ to compare — the lineup-optimizer page's bench section, #90).
 — the same shape `sleeper_ids.py`/`espn_ids.py` already resolve `draft_board` against, not the
 `gsis_id`-based identity `weekly_projections.player_id` carries. `draft_board` is the one
 already-loaded table that holds both sides at once (`player_id`, `sleeper_id`, `espn_id` per row),
-so it is read here purely as a crosswalk — the same shortcut `weekly_projections.py` takes for its
-own `sleeper_id -> player_id` map, generalized to cover the ESPN roster too. Collapsed with
-`ANY_VALUE` for the identical reason that module gives: every league resolves the same player to
-the same platform ID, so this is a dedup, not a choice between disagreeing sources.
+so it is read here purely as a crosswalk, together with the Sleeper ids `weekly_projections`
+resolved beyond the board (through the nflverse crosswalk) and the ESPN ids the board holds.
+Deduplicated because every league resolves the same player to the same platform ID, so this is not
+a choice between disagreeing sources.
 
 A roster row whose platform ID matches nothing on `draft_board` — a deep bench player the identity
 crosswalk hasn't caught up with — gets a null `player_id` rather than being dropped, so it still
@@ -318,8 +318,9 @@ def build_optimal_lineup() -> None:
     league_settings = q("SELECT * FROM league_settings")
     roster = q("SELECT league_key, platform_player_id, player_name, position FROM my_roster")
     identity = q(
-        "SELECT player_id, ANY_VALUE(sleeper_id) AS sleeper_id, ANY_VALUE(espn_id) AS espn_id "
-        "FROM draft_board GROUP BY player_id"
+        "SELECT DISTINCT player_id, sleeper_id, espn_id FROM draft_board "
+        "UNION SELECT DISTINCT player_id, sleeper_id, NULL FROM weekly_projections "
+        "WHERE sleeper_id IS NOT NULL"
     )
     projections = q(
         "SELECT player_id, season, week, scoring, position, sleeper_points FROM weekly_projections"

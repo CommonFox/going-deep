@@ -19,7 +19,8 @@ neither is the warehouse's canonical `player_id` (gsis_id) that `weekly_projecti
 key on. `draft_board` already resolved every board row to both `sleeper_id` and `espn_id` (see
 `sleeper_ids.py`/`espn_ids.py`), so that crosswalk is reused here rather than re-derived: a free
 agent's platform ID is matched against whichever of `draft_board.sleeper_id`/`espn_id` corresponds
-to his league's platform, giving `player_id`.
+to his league's platform, giving `player_id`. For Sleeper the crosswalk also holds the ids
+`weekly_projections` resolved beyond the board.
 
 A free agent who was never priced by `consensus_projections` at draft time has no row in
 `draft_board` at all, so no crosswalk entry and no `player_id` here either — the same gap
@@ -119,8 +120,11 @@ league_scoring_basis AS (
     SELECT DISTINCT league_key, scoring FROM draft_board
 ),
 sleeper_identity AS (
-    SELECT sleeper_id, ANY_VALUE(player_id) AS player_id
-    FROM draft_board WHERE sleeper_id IS NOT NULL GROUP BY sleeper_id
+    SELECT sleeper_id, ANY_VALUE(player_id) AS player_id FROM (
+        SELECT sleeper_id, player_id FROM draft_board
+        UNION ALL
+        SELECT sleeper_id, player_id FROM weekly_projections
+    ) WHERE sleeper_id IS NOT NULL GROUP BY sleeper_id
 ),
 espn_identity AS (
     SELECT espn_id, ANY_VALUE(player_id) AS player_id

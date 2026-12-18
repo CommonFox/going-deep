@@ -9,6 +9,7 @@ from src.gold.kicker_punter_weekly import (
     add_cold,
     apply_forecasts,
     current_specialists,
+    resolve_week_teams,
     kicker_points,
     walk_forward,
 )
@@ -134,3 +135,17 @@ def test_a_week_with_no_roster_yet_uses_the_latest_one():
         (15, "WAS", "K", "ACT", "00-0041182", "Drew Stevens"),
     )
     assert current_specialists(frame, 16)["player_name"].tolist() == ["Drew Stevens"]
+
+
+# (GOD-54, current team) A roster feed that lags a move still names the old team; the week's
+# resolved team prices the game. A player with no resolved team keeps the roster's.
+def test_a_lagging_roster_team_is_replaced_by_the_weeks_resolved_team():
+    roster = pd.DataFrame(
+        {"team": ["NO", "NYG"], "position": ["K", "K"], "player_id": ["c", "s"],
+         "player_name": ["Carlson", "Sauls"]}
+    )
+    resolved = pd.DataFrame({"player_id": ["c"], "week": [15], "team": ["MIA"]})
+
+    out = resolve_week_teams(roster, 15, resolved)
+
+    assert out["team"].tolist() == ["MIA", "NYG"]

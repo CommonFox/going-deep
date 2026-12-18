@@ -236,7 +236,6 @@ def test_drew_stevens_resolves_though_the_crosswalk_has_no_sleeper_id_for_him():
             {"player_id": "00-0041182", "player_name": "Drew Stevens", "position": "K"},
             {"player_id": "00-0041145", "player_name": "Dominic Zvada", "position": "K"},
             {"player_id": "00-0040899", "player_name": "Trey Smack", "position": "K"},
-            {"player_id": "00-0039229", "player_name": "Charlie Smyth", "position": "K"},
         ),
         crosswalk(),
         NO_DEFENSES,
@@ -260,3 +259,19 @@ def test_charlie_smyth_resolves_though_the_crosswalk_has_no_sleeper_id_for_him()
     )
 
     assert resolved["sleeper_id"].tolist()[3] == "11653"
+
+
+def test_a_board_without_charlie_smyth_still_builds():
+    # His mapping is a weekly fallback, not a draft requirement: a preseason board that never
+    # priced him must not abort the build the way a stale required override does.
+    resolved = resolve_sleeper_ids(
+        board(
+            {"player_id": "00-0041182", "player_name": "Drew Stevens", "position": "K"},
+            {"player_id": "00-0041145", "player_name": "Dominic Zvada", "position": "K"},
+            {"player_id": "00-0040899", "player_name": "Trey Smack", "position": "K"},
+        ),
+        crosswalk(),
+        NO_DEFENSES,
+    )
+
+    assert resolved["sleeper_id"].tolist() == ["13968", "13833", "13545"]

@@ -12,12 +12,17 @@ from src.gold.weekly_stat_projections import _BUILD_SQL
 from src.silver.teams import normalize_team
 
 
-def _con(draft_board, stats, environment) -> duckdb.DuckDBPyConnection:
+def _con(draft_board, stats, environment, weekly_teams=None) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
     con.create_function("normalize_team", normalize_team, ["VARCHAR"], "VARCHAR")
     con.execute("""
         CREATE TABLE draft_board (league_key VARCHAR, player_id VARCHAR, player_name VARCHAR,
                                   position VARCHAR, team VARCHAR, sleeper_id VARCHAR)
+    """)
+    con.execute("""
+        CREATE TABLE weekly_projections (player_id VARCHAR, player_name VARCHAR, position VARCHAR,
+                                         team VARCHAR, sleeper_id VARCHAR, season BIGINT,
+                                         week BIGINT, scoring VARCHAR)
     """)
     con.execute("""
         CREATE TABLE sleeper_projection_stats (
@@ -33,6 +38,20 @@ def _con(draft_board, stats, environment) -> duckdb.DuckDBPyConnection:
     """)
     for row in draft_board:
         con.execute("INSERT INTO draft_board VALUES (?, ?, ?, ?, ?, ?)", row)
+    # One weekly_projections row per player-week and scoring basis, as the real table has. Its
+    # team is the week's own; a test overrides it by passing `weekly_teams` {(sleeper_id, week): team}.
+    for scoring in ("ppr", "half_ppr"):
+        for sleeper_id, player_id, name, position, board_team in {
+            (r[5], r[1], r[2], r[3], r[4]) for r in draft_board
+        }:
+            for stat in stats:
+                if stat[0] == sleeper_id:
+                    team = (weekly_teams or {}).get((sleeper_id, stat[2]), stat[3])
+                    con.execute(
+                        "INSERT INTO weekly_projections VALUES (?,?,?,?,?,?,?,?)",
+                        [player_id, name, position, normalize_team(team), sleeper_id,
+                         int(stat[1]), stat[2], scoring],
+                    )
     for row in stats:
         con.execute("INSERT INTO sleeper_projection_stats VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", row)
     for row in environment:
@@ -133,13 +152,32 @@ def test_opponent_uses_the_same_team_codes_as_team():
     assert row["opponent"] == "LA"
 
 
-# 9. The row's team and implied total come from draft_board's team (the season's most common
-#    roster team, the same source Weekly Rankings uses), not the team Sleeper's projection row
-#    names, which for a mid-season trade can differ in either direction.
-def test_team_and_implied_total_follow_draft_board_team():
-    sleeper_team = ("4943", "2026", 1, "OLD", "NE") + DARNOLD_LINE[5:]
-    con = _con([("sleeper", *DARNOLD[1:])], [sleeper_team], [(2026, 1, "SEA", 23.25), (2026, 1, "OLD", 10.0)])
+# 9. (GOD-54, current team) A player who moved after the draft shows the team Sleeper projects him
+#    for that week, with that team's implied total, not draft_board's preseason team.
+def test_team_and_implied_total_follow_the_weeks_own_team():
+    moved = ("4943", "2026", 1, "NE", "SEA") + DARNOLD_LINE[5:]
+    con = _con(
+        [("sleeper", *DARNOLD[1:])], [moved], [(2026, 1, "SEA", 23.25), (2026, 1, "NE", 10.0)],
+    )
 
     [row] = _rows(con)
 
-    assert (row["team"], row["implied_team_total"]) == ("SEA", 23.25)
+    assert (row["team"], row["implied_team_total"]) == ("NE", 10.0)
+
+
+# 10. (GOD-54) A Sleeper id the draft board never mapped still has a row when weekly_projections
+#     resolved it, through the weekly table's own player identity.
+def test_a_player_only_weekly_projections_resolved_has_a_row():
+    other = [("sleeper", "00-1", "On Board", "QB", "SEA", "zzz"),
+             ("espn", "00-1", "On Board", "QB", "SEA", "zzz")]
+    con = _con(other, [DARNOLD_LINE], [(2026, 1, "SEA", 23.25)])
+    con.execute(
+        "INSERT INTO weekly_projections VALUES ('00-9', 'Late Add', 'QB', 'SEA', '4943', 2026, 1, 'ppr')"
+    )
+    con.execute(_BUILD_SQL)
+
+    rows = _rows(con)
+
+    assert [(r["league_key"], r["player_name"]) for r in rows] == [
+        ("espn", "Late Add"), ("sleeper", "Late Add"),
+    ]

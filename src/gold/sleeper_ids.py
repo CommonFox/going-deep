@@ -62,15 +62,22 @@ from src.silver.teams import normalize_team
 # whose `ids.sleeper_id` nflverse has not filled in yet. Expect to prune these as the crosswalk
 # catches up; the build will tell you when one no longer matches anybody.
 #
-# Drew Stevens and Charlie Smyth are here though they sat below the draftable cut at the draft:
-# each holds a job and is on a roster or projected for one, so the lineup page needs him. Ben Sauls
-# has the identical gap and is left out until he wins a job: each entry is one more thing that
-# fails the build once the player leaves the board, and `weekly_projections` names any projected
-# Sleeper id that stays unresolved, which is the signal to add him.
+# Drew Stevens is here though he sat below the draftable cut at the draft: he holds a job and is on
+# a roster, so the lineup page needs him. Ben Sauls has the identical gap and is left out until he
+# wins a job: each entry is one more thing that fails the build once the player leaves the board,
+# and `weekly_projections` names any projected Sleeper id that stays unresolved, which is the
+# signal to add him.
 SLEEPER_ID_OVERRIDES = {
     "00-0041145": ("13833", "Dominic Zvada"),
     "00-0040899": ("13545", "Trey Smack"),
     "00-0041182": ("13968", "Drew Stevens"),
+}
+
+# Overrides the weekly tables need whether or not the preseason board ever priced the player. Applied
+# when he is on the board, never required to be: a board that lacks him must still build, and
+# `weekly_projections` resolves his Sleeper id itself. Charlie Smyth (NO kicker) is projected every
+# week but has a null `sleeper_id` in nflverse's crosswalk.
+WEEKLY_SLEEPER_ID_OVERRIDES = {
     "00-0039229": ("11653", "Charlie Smyth"),
 }
 
@@ -173,9 +180,11 @@ def resolve_sleeper_ids(
     from_crosswalk = _crosswalk_ids(crosswalk)
     from_defenses = _defense_ids(defenses)
 
+    applied = {**WEEKLY_SLEEPER_ID_OVERRIDES, **overrides}
+
     def resolve(player_id: str, position: str) -> str | None:
-        if player_id in overrides:
-            return _as_sleeper_id(overrides[player_id][0])
+        if player_id in applied:
+            return _as_sleeper_id(applied[player_id][0])
         if position == "DST":
             return from_defenses.get(normalize_team(str(player_id)))
         return from_crosswalk.get(player_id)

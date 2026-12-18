@@ -194,3 +194,58 @@ def test_a_crosswalk_id_with_no_points_adds_no_empty_row():
     )
 
     assert _rows(con) == []
+
+
+def test_the_override_resolves_charlie_smyth_with_no_board_or_crosswalk_row():
+    # Smyth: nflverse's `ids` has no Sleeper id for him and the preseason board never priced him.
+    con = _build(
+        sleeper_projections=[
+            {"sleeper_id": "11653", "player_name": "Charlie Smyth", "position": "K", "team": "NO"},
+        ],
+        ids=[{"gsis_id": "00-0039229", "sleeper_id": None, "name": "Charlie Smyth"}],
+    )
+
+    out = con.sql("SELECT player_id, position, team, sleeper_id FROM weekly_projections").df()
+
+    assert set(out["player_id"]) == {"00-0039229"}
+    assert set(out["sleeper_id"]) == {"11653"}
+    assert set(out["team"]) == {"NO"}
+
+
+def test_two_sleeper_ids_for_one_unboarded_player_make_one_row_per_week():
+    con = _build(
+        sleeper_projections=[{"sleeper_id": "2"}, {"sleeper_id": "22"}],
+        ids=[
+            {"gsis_id": "00-0000002", "sleeper_id": 2.0},
+            {"gsis_id": "00-0000002", "sleeper_id": 22.0},
+        ],
+    )
+
+    out = con.sql(
+        "SELECT player_id, week, scoring, COUNT(*) n FROM weekly_projections GROUP BY ALL"
+    ).df()
+
+    assert out["n"].tolist() == [1, 1]
+
+
+def test_duplicate_crosswalk_names_do_not_fan_out_a_fantasypros_rank():
+    # Two `ids` rows share a merge_name and position, so a FantasyPros row matches both.
+    con = _build(
+        sleeper_projections=[{"week": 15}],
+        draft_board=[{"player_name": "Player One"}],
+        ids=[
+            {"gsis_id": "00-0000001", "sleeper_id": None, "merge_name": "player one", "position": "WR"},
+            {"gsis_id": "00-0000001", "sleeper_id": None, "merge_name": "player one", "position": "WR",
+             "db_season": 2025},
+        ],
+    )
+    con.execute("DELETE FROM fantasypros_weekly_rankings_wr")
+    con.execute(
+        "INSERT INTO fantasypros_weekly_rankings_wr VALUES ('Player One', 'BAL', 15, 12.0, 'WR5')"
+    )
+    con.execute("DROP TABLE weekly_projections")
+    con.execute(_build_sql())
+
+    out = con.sql("SELECT scoring, COUNT(*) n, MIN(fantasypros_rank_ecr) r FROM weekly_projections GROUP BY 1").df()
+
+    assert out["n"].tolist() == [1, 1] and out["r"].tolist() == [12, 12]

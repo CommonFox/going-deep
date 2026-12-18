@@ -32,13 +32,22 @@ exactly mirroring `consensus_projections`' own axis for the identical reason. `w
 board — this table doesn't resolve "per league" itself, so it stays one shared table rather than
 `draft_board`'s per-`league_key` shape.
 
-## Identity: through `draft_board.sleeper_id`, not a second name-matching pass
+## Identity and team: `draft_board`, then the crosswalk, then the week's own team
 
-`sleeper_projections.sleeper_id` is joined onto `draft_board.sleeper_id` (already resolved by the
+`sleeper_projections.sleeper_id` is joined onto `draft_board.sleeper_id` (resolved by the
 draft-assistant epic's crosswalk work — see `sleeper_ids.py`) to reach `player_id`/`player_name`/
-`position`, rather than building a second identity map for the Sleeper side. A player Sleeper
-projects but that no season-total source in `draft_board` covers (so `sleeper_id` never got
-resolved there) has no home here — the same tradeoff `draft_board` itself makes, not a new one.
+`position`. A Sleeper id the preseason board never mapped is resolved through nflverse's `ids`
+crosswalk instead, or the exact-ID `WEEKLY_SLEEPER_ID_OVERRIDES` where the crosswalk has no Sleeper
+id (Charlie Smyth) — only for ids Sleeper gives points to and only at fantasy positions. Nothing is
+matched by name. A projected fantasy-position id that still resolves to nobody is reported with
+`console.note` and has no row. The table carries `sleeper_id`, so every weekly consumer can reuse
+this identity rather than the preseason board's.
+
+`team` is that week's own: the Sleeper projection's team, then `sleeper_players.team`, then the
+draft board's, normalized through `normalize_team`. The board's team is the preseason one, so it
+is the last resort. One row per (player, season, week, scoring): a player resolved under two
+Sleeper ids keeps the newest, and a FantasyPros name matching two crosswalk rows keeps the best
+rank.
 
 FantasyPros carries no platform ID here (its `player_id` is FantasyPros' own), so it is matched by
 name through `players.merge_name`, exactly the approach `adp_consensus.py` uses for
@@ -107,6 +116,7 @@ from pathlib import Path
 import duckdb
 
 from src import console
+from src.gold.sleeper_ids import WEEKLY_SLEEPER_ID_OVERRIDES
 from src.silver.players import merge_name
 from src.silver.teams import normalize_team
 
@@ -153,7 +163,7 @@ def _scoring_arm(scoring: str, points_column: str) -> str:
     """
     return f"""
     SELECT
-        sleeper.player_id, sleeper.player_name, sleeper.position, sleeper.team,
+        sleeper.player_id, sleeper.player_name, sleeper.position, sleeper.sleeper_id, sleeper.team,
         sleeper.season, sleeper.week,
         '{scoring}' AS scoring, sleeper.{points_column} AS sleeper_points,
         espn.espn_points,
@@ -170,7 +180,14 @@ def _scoring_arm(scoring: str, points_column: str) -> str:
     """
 
 
-_IDENTITY_SQL = """
+_OVERRIDE_VALUES = ", ".join(
+    "('{}', '{}', '{}')".format(
+        sleeper_id.replace("'", "''"), gsis_id.replace("'", "''"), name.replace("'", "''")
+    )
+    for gsis_id, (sleeper_id, name) in WEEKLY_SLEEPER_ID_OVERRIDES.items()
+)
+
+_IDENTITY_SQL = f"""
 board_identity AS (
     -- One row per Sleeper ID, even though draft_board holds one per (league_key x player): every
     -- league resolves the same player to the same sleeper_id (see sleeper_ids.py), so this is a
@@ -181,27 +198,45 @@ board_identity AS (
     WHERE sleeper_id IS NOT NULL
     GROUP BY sleeper_id
 ),
--- A Sleeper ID the preseason board never mapped, through nflverse's crosswalk. Fantasy positions
--- only, so the ~750 defensive players Sleeper projects stay out; `ids` spells kickers `PK` and
--- punters `PN`, the board `K` and `P`. A player the board already carries under another Sleeper ID
--- is left out, or one player would get a row for each ID Sleeper has projected him under.
-crosswalk_identity AS (
-    SELECT CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR) AS sleeper_id,
-           ARG_MAX(gsis_id, db_season) AS player_id, ARG_MAX(name, db_season) AS player_name,
-           ARG_MAX(CASE position WHEN 'PK' THEN 'K' WHEN 'PN' THEN 'P' ELSE position END, db_season)
-               AS position,
-           CAST(NULL AS VARCHAR) AS team
+-- A Sleeper ID the preseason board never mapped, through nflverse's crosswalk or an exact-ID
+-- override. Fantasy positions only, so the ~750 defensive players Sleeper projects stay out; `ids`
+-- spells kickers `PK` and punters `PN`, the board `K` and `P`. Only an ID Sleeper gives points to:
+-- the crosswalk lists ~1,300 more players Sleeper projects nothing for, which would triple the
+-- table with empty rows. A player the board already carries under another Sleeper ID is left out,
+-- and so is a second unboarded ID for one player (the newest wins), or one player would get a row
+-- for each ID Sleeper has projected him under.
+crosswalk_candidates AS (
+    SELECT CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR) AS sleeper_id, gsis_id AS player_id,
+           name AS player_name,
+           CASE position WHEN 'PK' THEN 'K' WHEN 'PN' THEN 'P' ELSE position END AS position,
+           db_season AS rank
     FROM ids
     WHERE sleeper_id IS NOT NULL AND gsis_id IS NOT NULL
       AND position IN ('QB', 'RB', 'WR', 'TE', 'PK', 'PN')
-      AND CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR)
-          NOT IN (SELECT sleeper_id FROM board_identity)
-      AND gsis_id NOT IN (SELECT player_id FROM board_identity)
-      AND CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR) IN (
+    UNION ALL
+    SELECT o.sleeper_id, o.player_id, o.player_name,
+           (SELECT ANY_VALUE(position) FROM sleeper_projections p WHERE p.sleeper_id = o.sleeper_id),
+           9999 AS rank
+    FROM (VALUES {_OVERRIDE_VALUES}) AS o(sleeper_id, player_id, player_name)
+),
+crosswalk_by_id AS (
+    SELECT sleeper_id, ARG_MAX(player_id, rank) AS player_id,
+           ARG_MAX(player_name, rank) AS player_name, ARG_MAX(position, rank) AS position
+    FROM crosswalk_candidates
+    WHERE sleeper_id NOT IN (SELECT sleeper_id FROM board_identity)
+      AND player_id NOT IN (SELECT player_id FROM board_identity)
+      AND sleeper_id IN (
           SELECT sleeper_id FROM sleeper_projections
           WHERE pts_ppr IS NOT NULL OR pts_half_ppr IS NOT NULL
       )
-    GROUP BY CAST(CAST(sleeper_id AS BIGINT) AS VARCHAR)
+    GROUP BY sleeper_id
+),
+crosswalk_identity AS (
+    SELECT ARG_MAX(sleeper_id, CAST(sleeper_id AS BIGINT)) AS sleeper_id, player_id,
+           ANY_VALUE(player_name) AS player_name, ANY_VALUE(position) AS position,
+           CAST(NULL AS VARCHAR) AS team
+    FROM crosswalk_by_id
+    GROUP BY player_id
 ),
 identity AS (
     SELECT * FROM board_identity
@@ -224,11 +259,15 @@ fantasypros_players AS (
 {_fantasypros_union()}
 ),
 fantasypros_resolved AS (
-    SELECT ids.gsis_id AS player_id, fp.week, fp.fantasypros_rank_ecr, fp.fantasypros_pos_rank
+    -- Unique on (player_id, week): `ids` can list one merge_name twice, and two players can share
+    -- one, so the best rank wins rather than the join fanning a current-week row out.
+    SELECT ids.gsis_id AS player_id, fp.week, MIN(fp.fantasypros_rank_ecr) AS fantasypros_rank_ecr,
+           ARG_MIN(fp.fantasypros_pos_rank, fp.fantasypros_rank_ecr) AS fantasypros_pos_rank
     FROM fantasypros_players fp
     JOIN ids_normalized ids
         ON ids.merge_name = to_merge_name(fp.player_name) AND ids.position = fp.position
     WHERE fp.position != 'DST'
+    GROUP BY ids.gsis_id, fp.week
 
     UNION ALL
 
@@ -251,7 +290,7 @@ espn_resolved AS (
 ),
 sleeper AS (
     SELECT
-        identity.player_id, identity.player_name, identity.position,
+        identity.player_id, identity.player_name, identity.position, identity.sleeper_id,
         normalize_team(COALESCE(NULLIF(TRIM(s.team), ''), NULLIF(TRIM(sp.team), ''), identity.team))
             AS team,
         CAST(s.season AS BIGINT) AS season, s.week, s.pts_ppr, s.pts_half_ppr,
@@ -306,6 +345,7 @@ def unresolved_projections(con: duckdb.DuckDBPyConnection):
         WHERE (s.pts_ppr IS NOT NULL OR s.pts_half_ppr IS NOT NULL)
           AND s.position IN {_FANTASY_POSITIONS}
           AND s.sleeper_id NOT IN (SELECT sleeper_id FROM identity)
+          AND s.sleeper_id NOT IN (SELECT sleeper_id FROM crosswalk_by_id)
         GROUP BY s.sleeper_id ORDER BY s.sleeper_id
         """
     ).df()
@@ -325,6 +365,14 @@ def build_weekly_projections() -> None:
 
     con.execute(_build_sql())
     (count,) = con.execute("SELECT COUNT(*) FROM weekly_projections").fetchone()
+    (rows,) = con.execute(
+        "SELECT COUNT(*) FROM (SELECT DISTINCT player_id, season, week, scoring FROM weekly_projections)"
+    ).fetchone()
+    if rows != count:
+        raise ValueError(
+            f"weekly_projections has {count - rows:,} duplicate (player, season, week, scoring) rows; "
+            "an identity or FantasyPros join fanned out"
+        )
     report_unresolved(con)
 
     espn_total, espn_matched = con.execute("""
