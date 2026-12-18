@@ -8,6 +8,7 @@
 
 import type { WeeklyPlayerContextRow } from './fixtures'
 import { weeklyRankTier } from './playerDetail'
+import { csvCell } from './csv'
 
 export const POSITION_CHIPS = ['ALL', 'QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DST', 'P'] as const
 export const FLEX_POSITIONS: readonly string[] = ['RB', 'WR', 'TE']
@@ -181,12 +182,6 @@ export const ROSTER_TAG_LABELS: Record<RosterTag, string> = {
   free_agent: 'Free agent',
   on_waivers: 'On waivers',
   rostered: 'Rostered',
-}
-
-function csvCell(value: string | number | null | undefined): string {
-  if (value == null) return ''
-  const text = String(value)
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
 export function rankingsCsv(

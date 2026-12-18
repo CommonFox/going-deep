@@ -453,6 +453,11 @@ network access of their own.
   ranks K and P on it. Walk-forward 2019-2025 the higher of two projections outscores the other about
   56% of the time, so it is an edge, not a forecast. Run the module directly for that table by season
   and this week's full ranking, free agents included.
+- `src/gold/weekly_stat_projections.py` — builds `weekly_stat_projections`: one row per (league, season,
+  week, QB/RB/WR/TE) with Sleeper's projected passing, rushing and receiving line and the team's implied
+  total, for the Stat Projections page. The line comes from `sleeper_projection_stats`, which
+  `sleeper.load_projections` also rebuilds from the archived snapshots (no new fetch) beside the
+  unchanged `sleeper_projections`. A stat Sleeper omits for a player is null, not 0.
 - `src/gold/weekly_player_context.py` — builds `weekly_player_context` (#124): one row per (league,
   season, week, player), joining `weekly_projections`, `game_environment`, `defense_vs_position`,
   `player_role_trend` and `weekly_outcome_rates` flat and unblended — every column keeps its source

@@ -291,12 +291,44 @@ def _projection_row(row: dict) -> dict:
     }
 
 
+# The projected stat line the Stat Projections page shows, in display order. Absent from `stats`
+# means None, never 0: Sleeper omits a stat the player is not projected to accumulate.
+STAT_LINE_COLUMNS = [
+    "pass_att", "pass_yd", "pass_td", "pass_int",
+    "rush_att", "rush_yd", "rush_td",
+    "rec_tgt", "rec", "rec_yd", "rec_td",
+    "fum_lost",
+]
+
+
+def _projection_stats_row(row: dict) -> dict:
+    """Map one Sleeper weekly-projection API row into its stat-line row.
+
+    A separate table from `_projection_row`'s, not extra columns on it: `sleeper_projections` keeps
+    exactly the columns its existing readers (`consensus.py`, `weekly_projections.py`, gameday)
+    were written against, and this one is rebuilt from the same archived snapshots.
+    """
+    stats = row.get("stats") or {}
+    return {
+        "sleeper_id": row.get("player_id"),
+        "season": row.get("season"),
+        "week": row.get("week"),
+        "team": row.get("team"),
+        "opponent": row.get("opponent"),
+        **{column: stats.get(column) for column in STAT_LINE_COLUMNS},
+    }
+
+
 def load_projections(season: int) -> None:
     """Load every projections snapshot archived for this season, then materialize
     `sleeper_projections` as just each (season, week)'s most recently captured snapshot — so
     `weekly_projections.py`, `consensus.py` and everything else already reading that name keeps
     working unchanged. The full history — including revisions to a future week's projection — lives
     alongside it, in `sleeper_projections_snapshots`.
+
+    The same snapshots also build `sleeper_projection_stats` (each week's latest) and
+    `sleeper_projection_stats_snapshots`: the projected stat line, kept apart so the columns of
+    `sleeper_projections` never change for its readers.
     """
     paths = snapshots.existing_snapshots(RAW_DIR, f"projections_{season}", "json")
     if not paths:
@@ -306,11 +338,23 @@ def load_projections(season: int) -> None:
         )
 
     frames = []
+    stat_frames = []
     for path in paths:
-        df = pd.DataFrame([_projection_row(row) for row in json.loads(path.read_text())])
-        df["captured_at"] = snapshots.captured_at_of(path)
+        raw_rows = json.loads(path.read_text())
+        captured_at = snapshots.captured_at_of(path)
+        df = pd.DataFrame([_projection_row(row) for row in raw_rows])
+        df["captured_at"] = captured_at
         frames.append(df)
+        stats_df = pd.DataFrame(
+            [_projection_stats_row(row) for row in raw_rows],
+            columns=["sleeper_id", "season", "week", "team", "opponent", *STAT_LINE_COLUMNS],
+        )
+        # Explicit float: a snapshot where every row lacks a stat would otherwise infer object.
+        stats_df[STAT_LINE_COLUMNS] = stats_df[STAT_LINE_COLUMNS].astype("float64")
+        stats_df["captured_at"] = captured_at
+        stat_frames.append(stats_df)
     combined = pd.concat(frames, ignore_index=True)
+    combined_stats = pd.concat(stat_frames, ignore_index=True)
 
     WAREHOUSE_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(WAREHOUSE_PATH))
@@ -319,9 +363,17 @@ def load_projections(season: int) -> None:
         con, "sleeper_projections", "sleeper_projections_snapshots", ["season", "week"]
     )
     rows = con.execute("SELECT count(*) FROM sleeper_projections").fetchone()[0]
+    con.execute(
+        "CREATE OR REPLACE TABLE sleeper_projection_stats_snapshots AS SELECT * FROM combined_stats"
+    )
+    snapshots.refresh_latest_snapshot(
+        con, "sleeper_projection_stats", "sleeper_projection_stats_snapshots", ["season", "week"]
+    )
+    stat_rows = con.execute("SELECT count(*) FROM sleeper_projection_stats").fetchone()[0]
     con.close()
 
     console.table("sleeper_projections", rows)
+    console.table("sleeper_projection_stats", stat_rows)
 
 
 if __name__ == "__main__":

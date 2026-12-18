@@ -17,6 +17,7 @@ import { ErrorState } from '../components/ErrorState/ErrorState'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { copyText, downloadCsv as downloadCsvFile } from '../lib/csv'
 import { getRowKey } from '../lib/rowKey'
 import { GAMESCRIPT_LABELS, buildCompareSections, weeklyRankTier } from '../lib/playerDetail'
 import type { OptimalLineupRow, WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
@@ -260,22 +261,11 @@ export function WeeklyRankings() {
   const csv = () => rankingsCsv(filtered.slice().sort((a, b) => (ranks.get(a.player_id) ?? Infinity) - (ranks.get(b.player_id) ?? Infinity)), ranks, tags)
 
   async function copyCsv() {
-    try {
-      await navigator.clipboard.writeText(csv())
-      setCopyStatus(`Copied ${filtered.length} rows`)
-    } catch {
-      setCopyStatus('Copy failed — use Download CSV')
-    }
+    setCopyStatus(await copyText(csv(), filtered.length))
   }
 
   function downloadCsv() {
-    const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `weekly-rankings-${leagueKey}-${season}-w${week}.csv`
-    link.click()
-    // Revoking right after click() cancels the download in some browsers.
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadCsvFile(csv(), `weekly-rankings-${leagueKey}-${season}-w${week}.csv`)
   }
 
   return (
