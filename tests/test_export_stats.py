@@ -12,7 +12,7 @@ Player season (`player_season_frame`):
     no value neither counts as zero nor shrinks the mean.
  5. Snap share is the mean of offense_pct over his snap rows and offense_snaps their sum; no snap
     rows -> null, never zero.
- 6. Ratios (catch rate, yards per reception/target/carry/attempt, aDOT) are null when the
+ 6. Ratios (catch rate, yards per reception/target/carry/attempt, aDOT from air yards per target) are null when the
     denominator is zero, never NaN or an error.
  7. Positions outside QB/RB/WR/TE are dropped.
  8. Next Gen and PFR columns join on (player_id, season); another season's row never leaks and a
@@ -76,7 +76,7 @@ EMPTY_NGS = pd.DataFrame(columns=[
     "time_to_throw",
 ])
 EMPTY_PFR = pd.DataFrame(columns=[
-    "player_id", "season", "pfr_adot", "pfr_drops", "pfr_rec_broken_tackles",
+    "player_id", "season", "pfr_drops", "pfr_rec_broken_tackles",
     "pfr_rush_broken_tackles", "pfr_rush_yac_per_att", "pfr_pressure_pct", "pfr_bad_throw_pct",
 ])
 EMPTY_BIO = pd.DataFrame(columns=[
@@ -195,7 +195,7 @@ def test_next_gen_and_pfr_join_on_player_and_season():
          "yac_above_exp": 9.9, "separation": 9.9, "time_to_throw": None},
     ])
     pfr = pd.DataFrame([{
-        "player_id": "p1", "season": 2024, "pfr_adot": 11.4, "pfr_drops": 3,
+        "player_id": "p1", "season": 2024, "pfr_drops": 3,
         "pfr_rec_broken_tackles": 5, "pfr_rush_broken_tackles": None,
         "pfr_rush_yac_per_att": None, "pfr_pressure_pct": None, "pfr_bad_throw_pct": None,
     }])
@@ -205,7 +205,7 @@ def test_next_gen_and_pfr_join_on_player_and_season():
 
     assert result.loc["p1", "cpoe"] == 2.5
     assert result.loc["p1", "separation"] == 3.2
-    assert (result.loc["p1", "drops"], result.loc["p1", "adot"]) == (3, 11.4)
+    assert result.loc["p1", "drops"] == 3
     assert pd.isna(result.loc["p2", "cpoe"]) and pd.isna(result.loc["p2", "drops"])
 
 

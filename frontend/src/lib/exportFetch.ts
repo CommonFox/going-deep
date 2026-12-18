@@ -27,3 +27,8 @@ export function tableFilePath(
 ): string {
   return `${table}/${key.league_key}/${key.season}-${key.week}.json`
 }
+
+/** `<table>/<season>.json`, the layout of the season-keyed Stats files (second manifest key shape). */
+export function seasonFilePath(table: string, season: number): string {
+  return `${table}/${season}.json`
+}

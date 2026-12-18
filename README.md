@@ -539,6 +539,13 @@ network access of their own.
   week override (`GOING_DEEP_AS_OF_WEEK` or `--as-of-week`) for checking in the offseason. The
   export also writes `trade_inputs` per (league, season, week): every rostered skill player's and
   free agent's weekly projection for each remaining week, plus roster limits and trade deadline.
+- `src/export/stats.py` — shapes the Stats page's season files (`stats_player`,
+  `stats_team_offense`, `stats_team_defense`, 2018 on), keyed by season alone rather than league
+  and week, so the manifest lists them under `available_seasons` (`schema_version` 2). Player
+  seasons are computed from `weekly_stats` and `snap_counts` plus Next Gen Stats and PFR; the
+  weighted-baselines table is a lookback by target season and has no row for a season actually
+  played. Team defense is rebuilt from `weekly_stats` by opponent, because `defense_vs_position`
+  leaves out the game each of its rows describes.
 
 ## Front end (`frontend/`)
 
@@ -554,7 +561,8 @@ rebuild to the deployed site, and why.
 
 1. `scripts/build_warehouse.sh` rebuilds every table and, as its last step, runs
    `src.export.build` — reads the finished warehouse and writes JSON under `data/export/`, one file
-   per `(table, league_key, season, week)` (see `src/export/build.py`'s own docstring). This part is
+   per `(table, league_key, season, week)`, plus the season-keyed Stats files (see
+   `src/export/build.py`'s own docstring). This part is
    local and network-free, like every other build step.
 2. `python scripts/publish_export.py` uploads `data/export/` to a private
    [Vercel Blob](https://vercel.com/docs/vercel-blob) store, at the same relative paths. Deliberately

@@ -156,7 +156,8 @@ export interface ViewingGuideStarterRow {
 
 export const fixtureManifest: Manifest = {
   built_at: new Date().toISOString(),
-  schema_version: 1,
+  schema_version: 2,
+  available_seasons: [],
   available: [
     { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 2 },
     { table: 'optimal_lineup', league_key: 'espn', season: 2026, week: 2 },

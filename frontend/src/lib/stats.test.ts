@@ -6,7 +6,8 @@
  *    Python output), so a renamed export column fails here, not as a blank column in the browser.
  * 2. The player sub-tabs are Fantasy, Usage, Efficiency, Receiving, Rushing, Passing, Bio, in
  *    that order, and each starts with the player's name and team.
- * 3. Bio is descriptive (no heat tint); every numeric stat column declares its better direction;
+ * 3. Bio is descriptive (no heat tint); every numeric stat column declares its better direction
+ *    except games played and time to throw, which have no good end (named below);
  *    interceptions, drops, sacks taken and pressure rate are lower-is-better.
  * 4. Team defense columns follow the scoring basis chosen (`qb_ppg_half` for half-PPR), and for
  *    defense a *lower* points-allowed figure is the better one.
@@ -18,14 +19,15 @@
  * 8. Filters combine.
  *
  * Formatting (`formatStat`):
- * 9. Null is an em dash; pct shows one decimal and a percent sign of the fraction; decimals fixed.
+ * 9. Null is an em dash; pct shows one decimal and a percent sign of the fraction; decimals fixed;
+ *    height is exported as inches and shows as feet and inches (73 -> 6'1").
  *
  * Seasons (`statsSeasons`):
  * 10. Only seasons from 2018 on are offered, newest first, and the latest is the default.
  */
 
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import contractText from '../../../tests/fixtures/stats_export_columns.json?raw'
 import {
   FIRST_STATS_SEASON,
   PLAYER_COLUMNS,
@@ -38,9 +40,10 @@ import {
   type PlayerStatRow,
 } from './stats'
 
-const CONTRACT = JSON.parse(
-  readFileSync(new URL('../../../tests/fixtures/stats_export_columns.json', import.meta.url), 'utf8'),
-) as Record<'stats_player' | 'stats_team_offense' | 'stats_team_defense', string[]>
+const CONTRACT = JSON.parse(contractText) as Record<
+  'stats_player' | 'stats_team_offense' | 'stats_team_defense',
+  string[]
+>
 
 function player(overrides: Partial<PlayerStatRow>): PlayerStatRow {
   return {
@@ -78,7 +81,9 @@ describe('column contract', () => {
   it('declares a direction on every stat column except text and Bio', () => {
     for (const subtab of PLAYER_SUBTABS) {
       for (const column of PLAYER_COLUMNS[subtab.id].slice(2)) {
-        if (column.format === 'text' || subtab.id === 'bio') expect(column.better).toBeNull()
+        if (column.format === 'text' || subtab.id === 'bio' || ['games', 'time_to_throw'].includes(column.key)) {
+          expect(column.better).toBeNull()
+        }
         else expect(column.better, `${subtab.id}.${column.key}`).not.toBeNull()
       }
     }
@@ -139,6 +144,8 @@ describe('formatStat', () => {
     expect(formatStat(12.345, 'dec2')).toBe('12.35')
     expect(formatStat(1234, 'int')).toBe('1234')
     expect(formatStat('Ohio State', 'text')).toBe('Ohio State')
+    expect(formatStat(73, 'height')).toBe(`6'1"`)
+    expect(formatStat(72, 'height')).toBe(`6'0"`)
   })
 })
 

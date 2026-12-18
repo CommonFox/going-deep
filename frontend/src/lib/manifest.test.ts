@@ -34,6 +34,7 @@ describe('distinctLeagueKeys', () => {
     const manifest: Manifest = {
       built_at: NOW.toISOString(),
       schema_version: 1,
+      available_seasons: [],
       available: [
         { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 2 },
         { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 3 },
@@ -48,6 +49,7 @@ describe('distinctLeagueKeys', () => {
     const manifest: Manifest = {
       built_at: NOW.toISOString(),
       schema_version: 1,
+      available_seasons: [],
       available: [
         { table: 'optimal_lineup', league_key: 'sleeper', season: 2026, week: 2 },
         { table: 'optimal_lineup', league_key: 'espn', season: 2026, week: 2 },
@@ -57,7 +59,7 @@ describe('distinctLeagueKeys', () => {
   })
 
   it('returns an empty list when the manifest has no available entries', () => {
-    const manifest: Manifest = { built_at: NOW.toISOString(), schema_version: 1, available: [] }
+    const manifest: Manifest = { built_at: NOW.toISOString(), schema_version: 1, available_seasons: [], available: [] }
     expect(distinctLeagueKeys(manifest)).toEqual([])
   })
 })

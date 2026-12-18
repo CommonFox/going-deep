@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import styles from './DataTable.module.css'
 
 export interface Column<T> {
@@ -9,6 +9,9 @@ export interface Column<T> {
   accessor?: (row: T) => string | number | null
   /** Overrides the default `String(accessor(row))` rendering — e.g. to apply an `unknown` tone. */
   render?: (row: T) => ReactNode
+  /** Inline style for this column's cell in `row` — the Stats heat-map tint. Applied to the <td>
+   * itself so the tint fills the cell rather than leaving a gap around a styled child. */
+  cellStyle?: (row: T) => CSSProperties | undefined
 }
 
 /** The sortable, narrow-readable data table every real page (#128, #129) renders through, rather
@@ -112,7 +115,12 @@ export function DataTable<T>({
                 }
               >
                 {columns.map((column) => (
-                  <td key={column.key} className={`mono ${styles.cell}`} data-label={column.header}>
+                  <td
+                    key={column.key}
+                    className={`mono ${styles.cell}`}
+                    data-label={column.header}
+                    style={column.cellStyle?.(row)}
+                  >
                     {column.render ? column.render(row) : String(column.accessor?.(row) ?? '')}
                   </td>
                 ))}

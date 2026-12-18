@@ -1,0 +1,97 @@
+.page {
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 1.5);
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.chip,
+.input {
+  background: var(--bg-muted);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: calc(var(--space) * 1.5) calc(var(--space) * 3);
+}
+
+.chip {
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(var(--space) * 3) calc(var(--space) * 5);
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.controls .chips {
+  margin-bottom: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 1);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+  font-size: var(--text-sm);
+  padding-bottom: calc(var(--space) * 1.5);
+}
+
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 3);
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.hint {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.pos {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.layout {
+  display: grid;
+  gap: calc(var(--space) * 4);
+  align-items: start;
+  min-width: 0;
+}
+
+/* Fourteen stat columns do not fit a phone; the table scrolls inside itself instead of widening
+   the page. */
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.rail {
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .layout:has(.rail) {
+    grid-template-columns: minmax(0, 1fr) calc(var(--space) * 70);
+  }
+}
