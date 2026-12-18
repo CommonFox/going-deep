@@ -1,6 +1,6 @@
 /** Cases for the section-hub navigation in `navigation.ts`, enumerated before it was written.
- * Source: the captain's ask to give going-deep thefantasyfootballadvice.com's hub structure (four
- * sections, each a page of tool cards, one registry feeding nav + hubs + home + back links).
+ * Source: the section-hub structure borrowed from thefantasyfootballadvice.com (four sections, each
+ * a page of tool cards, one registry feeding nav + hubs + home + back links).
  *
  * Grouping (`toolsInSection`, `groupBySection`):
  * 1. A section's tools come back in registry order, and only that section's.
@@ -18,6 +18,8 @@
  * Back link (`backLinkFor`):
  * 9. A sectioned tool's page links back to its hub, labelled with the section.
  * 10. A hub, Home, an unsectioned tool and an unknown path get no back link.
+ * 10b. A tool registered beneath its hub's path (`/this-week/streamers`) still links back to that
+ *     hub, and still lights that hub in the nav.
  *
  * Card week (`weekLabel`):
  * 11. A weekly tool with a known week reads "Week 15"; a non-weekly tool reads nothing; a weekly
@@ -100,6 +102,17 @@ describe('backLinkFor', () => {
     for (const path of ['/my-league', '/', '/kitchen-sink', '/nope']) {
       expect(backLinkFor(sections, tools, path)).toBeNull()
     }
+  })
+})
+
+describe('tools nested under a hub path', () => {
+  const nested: NavTool[] = [
+    ...tools,
+    { path: '/this-week/streamers', title: 'Streamers', description: 's', section: 'week', weekly: true },
+  ]
+  it('10b: links back to the hub and activates it', () => {
+    expect(backLinkFor(sections, nested, '/this-week/streamers')).toEqual({ to: '/this-week', label: 'This week' })
+    expect(activeSection(sections, nested, '/this-week/streamers')).toBe('week')
   })
 })
 

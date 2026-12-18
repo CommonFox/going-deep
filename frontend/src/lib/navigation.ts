@@ -49,7 +49,7 @@ export function backLinkFor(
   pathname: string,
 ): { to: string; label: string } | null {
   const path = normalize(pathname)
-  if (sections.some((section) => matchesPath(path, section.path))) return null
+  if (sections.some((section) => path === section.path)) return null
   const tool = tools.find((candidate) => matchesPath(path, candidate.path))
   const section = sections.find((candidate) => candidate.id === tool?.section)
   return section ? { to: section.path, label: section.label } : null
