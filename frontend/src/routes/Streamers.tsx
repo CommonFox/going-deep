@@ -84,7 +84,11 @@ export function Streamers() {
 
         const asOfWeek = latestStreamerWeek(manifest, leagueKey, current.season)
         const streamerKey = { ...current, week: asOfWeek ?? current.week }
-        const rosterWeek = latestTableWeek(manifest, 'league_rosters', leagueKey, current.season)
+        // Same as-of week as the streamer file when league_rosters has it; a roster is one current
+        // snapshot, so the newest file stands in when it was built for another week.
+        const rosterWeek = isAvailable(manifest, 'league_rosters', streamerKey)
+          ? streamerKey.week
+          : latestTableWeek(manifest, 'league_rosters', leagueKey, current.season)
         const [rows, lineup, bench, rosterRows] = await Promise.all([
           fetchIfAvailable<StreamerProjectionRow>('streamer_projections', streamerKey),
           fetchIfAvailable<OptimalLineupRow>('optimal_lineup'),
