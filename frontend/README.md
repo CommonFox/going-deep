@@ -13,8 +13,12 @@ npm run lint    # oxlint
 npm run test    # vitest
 ```
 
-`/kitchen-sink` renders every design-system primitive in every state (loading, empty, error,
+`/kitchen-sink` (routable, not in the nav) renders every design-system primitive in every state (loading, empty, error,
 stale) against fixture data — the place to eyeball a theme or component change. See #127.
 
 `/lineup` is the real lineup optimizer (#128). `/waiver` is the real waiver board (#129).
 `/weekly-rankings` ranks every player projected this week, with a game strip and a compare rail.
+
+Navigation is four section hubs (`/my-league`, `/this-week`, `/rest-of-season`, `/stats`). To add a page,
+add one entry to `TOOLS` in `src/routes/registry.tsx`: its route, hub card, nav highlight and back link
+follow, and Home lists it.
