@@ -137,6 +137,11 @@ run src.gold.waiver_pairs
 # week, so it needs draft_board, weekly_projections and league_settings, all built above. Set
 # GOING_DEEP_AS_OF_WEEK to build it as of another week (e.g. 10 in the offseason).
 run src.gold.league_rosters
+# trade_suggestions (trade epic #113, trade finder) scores every 1-for-1 to 2-for-2 package of my
+# team against each opponent over the remaining weeks, so it needs league_rosters (rosters and the
+# as-of week), trade_value (the drop rule and roster totals), weekly_projections and
+# league_settings, all built above, plus the raw sleeper_league/espn_league for roster limits.
+run src.gold.trade_suggestions
 run src.gold.optimal_lineup
 
 # waiver_transaction_activity (#174) only needs draft_board (fifth tier, for identity) plus the

@@ -130,3 +130,8 @@ rosters plus its free agents, eight weeks of projections each): `trade_inputs` i
 8-12 KB raw and ~1 KB gzipped. That is well inside this document's budget. `src/export/build.py`
 enforces a per-file ceiling of 150 KB gzipped on `trade_inputs` (`MAX_GZIP_BYTES` in
 `src/export/trade_inputs.py`), so a file that grows past the shape measured here fails the build.
+
+`trade_suggestions` is the exception to a fixed ceiling cutting a build: its file holds every
+opponent's top packages in two lists, and the export keeps the deepest top-N (one N for every list)
+whose gzipped text fits the same 150 KB `MAX_GZIP_BYTES`, rather than failing or cutting by value.
+It fails the build only when one package per list does not fit.

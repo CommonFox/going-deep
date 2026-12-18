@@ -31,6 +31,7 @@ from src.export.shape import partition_by_key, to_json_rows
 from src.export.trade_inputs import (
     check_budget, espn_limits, sleeper_limits, trade_inputs_payload,
 )
+from src.export.trade_suggestions import render, trade_suggestions_payload
 from src.gold.draft_board import _scoring_basis
 from src.query import q
 
@@ -128,6 +129,18 @@ def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
     return files
 
 
+def _trade_suggestions_files() -> list[tuple[Path, str, dict]]:
+    """One `trade_suggestions` payload per (league, season, week) the gold table carries, each
+    cut to the deepest list its gzipped size allows (see `src/export/trade_suggestions.py`)."""
+    frame = q("SELECT * FROM trade_suggestions")
+    files = []
+    for (league_key, season, week), group in partition_by_key(frame, _KEY_COLUMNS).items():
+        payload = trade_suggestions_payload(league_key, int(season), int(week), group)
+        path = EXPORT_PATH / "trade_suggestions" / league_key / f"{int(season)}-{int(week)}.json"
+        files.append((path, league_key, payload))
+    return files
+
+
 def _current_week_entries(today: str) -> list[dict]:
     """One `{league_key, season, week}` entry per league in `league_settings`, `week` resolved by
     `resolve_current_week` against that league's own season. UTC rather than local time, matching
@@ -184,6 +197,21 @@ def build_export() -> None:
         })
         trade_rows += len(payload["players"])
     console.table("trade_inputs", trade_rows, detail=f"across {len(trade_files)} files")
+
+    suggestion_packages = 0
+    suggestion_files = _trade_suggestions_files()
+    for path, league_key, payload in suggestion_files:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(render(payload))
+        console.archived(path, len(payload["opponents"]))
+        available.append({
+            "table": "trade_suggestions", "league_key": league_key,
+            "season": payload["season"], "week": payload["week"],
+        })
+        suggestion_packages += sum(len(o["best_for_me"]) for o in payload["opponents"])
+    console.table(
+        "trade_suggestions", suggestion_packages, detail=f"across {len(suggestion_files)} files",
+    )
 
     manifest = build_manifest(
         available, SCHEMA_VERSION, datetime.now(UTC).isoformat(timespec="seconds"),
