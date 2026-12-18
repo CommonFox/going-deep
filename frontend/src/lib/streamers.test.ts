@@ -145,7 +145,7 @@ describe('position chips and filtering', () => {
   it('filters to one position, or to everyone for ALL', () => {
     const rows = [
       ...weeks({ 5: 8, 6: 7, 7: 9 }),
-      ...weeks({ 5: 4, 6: 4, 7: 4 }, { player_id: 'D1', player_name: 'Defense' }),
+      ...weeks({ 5: 4, 6: 4, 7: 4 }, { player_id: 'D1', player_name: 'Defense', position: 'DST' }),
     ]
     const built = buildStreamers(rows, 5)
     expect(filterStreamers(built, 'DST').map((p) => p.player_id)).toEqual(['D1'])
