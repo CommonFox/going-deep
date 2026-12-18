@@ -180,12 +180,12 @@ describe('latestStreamerWeek', () => {
     table, league_key, season: 2026, week,
   })
   it('is the newest as-of week built for that league, so the page still renders when the schedule-derived week is a week ahead of the table', () => {
-    const manifest = { built_at: '', schema_version: 1, available: [entry('sleeper', 4), entry('sleeper', 5), entry('espn', 9)] }
+    const manifest = { built_at: '', schema_version: 1, available_seasons: [], available: [entry('sleeper', 4), entry('sleeper', 5), entry('espn', 9)] }
     expect(latestStreamerWeek(manifest, 'sleeper', 2026)).toBe(5)
   })
   it('ignores other tables and other seasons', () => {
     const manifest = {
-      built_at: '', schema_version: 1,
+      built_at: '', schema_version: 1, available_seasons: [],
       available: [entry('sleeper', 8, 'waiver_rankings'), { ...entry('sleeper', 12), season: 2025 }],
     }
     expect(latestStreamerWeek(manifest, 'sleeper', 2026)).toBeNull()
@@ -219,7 +219,7 @@ describe('the window near the end of the season', () => {
 describe('latestTableWeek', () => {
   it('finds the newest week of any table for one league and season', () => {
     const entry = (table: string, week: number) => ({ table, league_key: 'espn', season: 2026, week })
-    const manifest = { built_at: '', schema_version: 1, available: [entry('league_rosters', 4), entry('league_rosters', 6), entry('optimal_lineup', 9)] }
+    const manifest = { built_at: '', schema_version: 1, available_seasons: [], available: [entry('league_rosters', 4), entry('league_rosters', 6), entry('optimal_lineup', 9)] }
     expect(latestTableWeek(manifest, 'league_rosters', 'espn', 2026)).toBe(6)
     expect(latestTableWeek(manifest, 'league_rosters', 'sleeper', 2026)).toBeNull()
   })

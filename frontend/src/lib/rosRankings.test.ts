@@ -128,7 +128,7 @@ describe('scheduleStrengthLookup', () => {
 
 describe('latestAvailable', () => {
   const manifest: Manifest = {
-    built_at: 'x', schema_version: 1,
+    built_at: 'x', schema_version: 1, available_seasons: [],
     available: [
       { table: 'trade_value', league_key: 'sleeper', season: 2026, week: 3 },
       { table: 'trade_value', league_key: 'sleeper', season: 2026, week: 5 },
