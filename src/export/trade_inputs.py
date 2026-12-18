@@ -1,0 +1,115 @@
+"""The `trade_inputs` export payload and each league's roster limits and trade deadline —
+the opponent-rosters child of the trade-tool epic (#113).
+
+Pure: frames and a `league_settings`-style raw row in, a JSON-ready dict out. `src/export/build.py`
+is the edge that reads the warehouse and writes the file.
+
+One file per (league_key, season, week). It holds every rostered skill player (QB/RB/WR/TE, active
+or reserve) and every `waiver_rankings` free agent that has a warehouse `player_id`, each with one
+weekly projection per remaining week — as-of week through 17, in `weeks` order, `null` on a bye or
+where no projection exists — so the trade evaluator (part 2) never needs another file. A free
+agent with no `player_id` has no projection to hold and is left out; a rostered player with none
+is kept with every week `null`, since being on a roster is itself the information.
+
+Limits come from the raw league settings the warehouse already loaded from the two raw league
+files: Sleeper's `roster_positions` length is its active size (starters and `BN`), with
+`reserve_slots` on top and `trade_deadline` a week number; ESPN's active size is every
+`lineupSlotCounts` entry except slot 21 (IR), IR is that slot's count, and its deadline is an
+epoch-millisecond date.
+"""
+
+import gzip
+from datetime import UTC, datetime
+
+import pandas as pd
+
+LAST_WEEK = 17
+_SKILL_POSITIONS = ("QB", "RB", "WR", "TE")
+_ESPN_IR_SLOT = 21
+
+# Gzipped bytes per exported file. docs/export-format-spike.md measured a whole waiver board at
+# ~52 KB gzipped and called anything near ~600 KB for the whole export comfortable; one trade file
+# holds a league's rosters plus its free agents with a dozen weeks each, so this is the line past
+# which a file is no longer the same kind of payload.
+MAX_GZIP_BYTES = 150_000
+
+
+def sleeper_limits(league: pd.Series) -> dict:
+    return {
+        "active_slots": len(league["roster_positions"]),
+        "reserve_slots": int(league["settings.reserve_slots"]),
+        "trade_deadline_week": int(league["settings.trade_deadline"]),
+        "trade_deadline_date": None,
+    }
+
+
+def espn_limits(league: pd.Series) -> dict:
+    prefix = "settings.rosterSettings.lineupSlotCounts."
+    counts = {
+        int(column.removeprefix(prefix)): int(value)
+        for column, value in league.items()
+        if column.startswith(prefix) and pd.notna(value)
+    }
+    deadline = datetime.fromtimestamp(
+        int(league["settings.tradeSettings.deadlineDate"]) / 1000, UTC
+    )
+    return {
+        "active_slots": sum(n for slot, n in counts.items() if slot != _ESPN_IR_SLOT),
+        "reserve_slots": counts.get(_ESPN_IR_SLOT, 0),
+        "trade_deadline_week": None,
+        "trade_deadline_date": deadline.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
+def trade_inputs_payload(
+    league_key: str, season: int, week: int, rostered: pd.DataFrame, free_agents: pd.DataFrame,
+    projections: pd.DataFrame, limits: dict,
+) -> dict:
+    """The file for one (league, season, week).
+
+    `rostered`: `team_id`, `platform_player_id`, `player_id`, `player_name`, `position`, `status`
+    for the league's `league_rosters` rows. `free_agents`: `player_id`, `player_name`, `position`
+    from `waiver_rankings`. `projections`: `(player_id, week, points)` in the league's scoring.
+    """
+    weeks = list(range(week, LAST_WEEK + 1))
+    points_by = {
+        (row.player_id, int(row.week)): float(row.points)
+        for row in projections.itertuples() if pd.notna(row.points)
+    }
+
+    def points(player_id) -> list:
+        if player_id is None or pd.isna(player_id):
+            return [None] * len(weeks)
+        return [points_by.get((player_id, w)) for w in weeks]
+
+    players = []
+    for row in rostered[rostered["position"].isin(_SKILL_POSITIONS)].itertuples():
+        player_id = None if pd.isna(row.player_id) else row.player_id
+        players.append({
+            "player_id": player_id, "platform_player_id": row.platform_player_id,
+            "player_name": row.player_name, "position": row.position,
+            "team_id": int(row.team_id), "status": row.status, "points": points(player_id),
+        })
+    for row in free_agents[free_agents["player_id"].notna()].itertuples():
+        players.append({
+            "player_id": row.player_id, "platform_player_id": None,
+            "player_name": row.player_name, "position": row.position,
+            "team_id": None, "status": "free_agent", "points": points(row.player_id),
+        })
+    players.sort(key=lambda p: (p["team_id"] is None, p["team_id"] or 0, p["player_name"] or ""))
+
+    return {
+        "league_key": league_key, "season": season, "week": week, "weeks": weeks,
+        "limits": limits, "players": players,
+    }
+
+
+def check_budget(name: str, text: str, max_gzip_bytes: int = MAX_GZIP_BYTES) -> int:
+    """The gzipped size of `text`, raising `ValueError` naming `name` if it is past the budget."""
+    size = len(gzip.compress(text.encode()))
+    if size > max_gzip_bytes:
+        raise ValueError(
+            f"{name} is {size:,} bytes gzipped, past the {max_gzip_bytes:,} byte budget in "
+            "docs/export-format-spike.md; trim the payload before shipping it"
+        )
+    return size

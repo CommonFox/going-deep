@@ -120,3 +120,13 @@ in #128 rather than re-discovering it there.
 matches how the existing pages already query, a freshness contract with the same rule the Streamlit
 app already applies, and no page across four epics needs a browser-side query engine. Nothing here
 motivates the DuckDB-WASM fallback or a re-think of the architecture in #111's problem statement.
+
+## Addendum: trade tool exports (trade epic #113)
+
+`league_rosters`, `team_positional_strength` and `trade_inputs` export as one file per
+(league_key, season, week). Measured on the September warehouse read as of week 10 (a league's
+rosters plus its free agents, eight weeks of projections each): `trade_inputs` is ~232 KB raw and
+~22 KB gzipped per league, `league_rosters` 52-66 KB raw and 5 KB gzipped, `team_positional_strength`
+8-12 KB raw and ~1 KB gzipped. That is well inside this document's budget. `src/export/build.py`
+enforces a per-file ceiling of 150 KB gzipped on `trade_inputs` (`MAX_GZIP_BYTES` in
+`src/export/trade_inputs.py`), so a file that grows past the shape measured here fails the build.

@@ -4,17 +4,19 @@ The only module in this package that touches the world: it reads the finished wa
 through `src.query.q()` (never `duckdb.connect()` directly — the file-lock reason `src/query.py`
 documents applies here exactly as it does to a notebook, and matters more inside a build script,
 where taking a write-blocking lock would be actively bad) and writes the JSON files the SPA reads
-statically. Everything else in this package (`shape.py`, `manifest.py`, `current_week.py`) is pure
-— a frame or a list of keys in, a JSON-ready structure out.
+statically. Everything else in this package (`shape.py`, `manifest.py`, `current_week.py`,
+`trade_inputs.py`) is pure — a frame or a list of keys in, a JSON-ready structure out.
 
 Runs as the tail of `scripts/build_warehouse.sh`, after every gold table it reads from has already
 been rebuilt, so the export can never drift from the warehouse that produced it.
 
 Only exports the tables an existing page actually reads for its rendered data today — see #125's
 spike and #126's own scope rule. `my_roster`, `ros_points` and `weekly_projections` go in a
-follow-up once a page needs them, not preemptively. `current_week.json` is the one exception: not
-a warehouse table, but a value the lineup-optimizer page (#128) needs and `schedules` alone can't
-give it without a live query — see `current_week.py`.
+follow-up once a page needs them, not preemptively. Two exceptions: `current_week.json` is not a
+warehouse table, but a value the lineup-optimizer page (#128) needs and `schedules` alone can't
+give it without a live query — see `current_week.py`; and the trade-tool exports (`league_rosters`,
+`team_positional_strength`, `trade_inputs`, #113) are written ahead of the Trades page that will
+read them, because the trade epic's plan builds the data first.
 """
 
 import json
@@ -25,6 +27,10 @@ from src import console
 from src.export.current_week import resolve_current_week
 from src.export.manifest import build_manifest
 from src.export.shape import partition_by_key, to_json_rows
+from src.export.trade_inputs import (
+    check_budget, espn_limits, sleeper_limits, trade_inputs_payload,
+)
+from src.gold.draft_board import _scoring_basis
 from src.query import q
 
 EXPORT_PATH = Path("data/export")
@@ -54,12 +60,54 @@ _TABLE_SORT_BY = {
     # Slot order here, unlike optimal_lineup's own file, so each game's starters read in the same
     # per-game grouping the lineup page already uses.
     "viewing_guide_starters": ["game_id", "slot"],
+    # Trade tool (#113): every team's roster, and each team's starting-lineup points by position.
+    # `team_id` first so a team's rows sit together, which is how the Trades page reads them.
+    "league_rosters": ["team_id", "platform_player_id"],
+    "team_positional_strength": ["team_id", "position"],
 }
 
 
 def _write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=True))
+
+
+def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
+    """One `trade_inputs` payload per (league, season, week) that `league_rosters` carries.
+
+    Keyed off `league_rosters` rather than the current week so an as-of override (see
+    `src/gold/league_rosters.py`) names its own file. Raises if a file passes the payload budget.
+    """
+    settings = q("SELECT * FROM league_settings")
+    limits_of = {
+        "sleeper": lambda: sleeper_limits(q("SELECT * FROM sleeper_league").iloc[0]),
+        "espn": lambda: espn_limits(q("SELECT * FROM espn_league").iloc[0]),
+    }
+    files = []
+    for _, league in settings.iterrows():
+        league_key = league["league_key"]
+        rosters = q(
+            "SELECT season, week, team_id, platform_player_id, player_id, player_name, position, "
+            "status FROM league_rosters WHERE league_key = ?", [league_key],
+        )
+        for (season, week), group in partition_by_key(rosters, ["season", "week"]).items():
+            projections = q(
+                "SELECT player_id, week, sleeper_points AS points FROM weekly_projections "
+                "WHERE season = ? AND scoring = ? AND week BETWEEN ? AND 17 "
+                "AND sleeper_points IS NOT NULL",
+                [int(season), _scoring_basis(league), int(week)],
+            ).drop_duplicates(["player_id", "week"])
+            free_agents = q(
+                "SELECT player_id, player_name, position FROM waiver_rankings "
+                "WHERE league_key = ?", [league_key],
+            )
+            payload = trade_inputs_payload(
+                league_key, int(season), int(week), group, free_agents, projections,
+                limits_of[league_key](),
+            )
+            path = EXPORT_PATH / "trade_inputs" / league_key / f"{int(season)}-{int(week)}.json"
+            files.append((path, league_key, payload))
+    return files
 
 
 def _current_week_entries(today: str) -> list[dict]:
@@ -102,6 +150,21 @@ def build_export() -> None:
         # is documented to suppress, so without this line a quiet build would print nothing at
         # all for a table this step wrote.
         console.table(table, table_rows, detail=f"across {file_count} files")
+
+    trade_rows = 0
+    trade_files = _trade_inputs_files()
+    for path, league_key, payload in trade_files:
+        text = json.dumps(payload, indent=2, sort_keys=True)
+        check_budget(str(path), text)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        console.archived(path, len(payload["players"]))
+        available.append({
+            "table": "trade_inputs", "league_key": league_key,
+            "season": payload["season"], "week": payload["week"],
+        })
+        trade_rows += len(payload["players"])
+    console.table("trade_inputs", trade_rows, detail=f"across {len(trade_files)} files")
 
     manifest = build_manifest(
         available, SCHEMA_VERSION, datetime.now(UTC).isoformat(timespec="seconds"),

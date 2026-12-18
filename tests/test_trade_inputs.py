@@ -1,0 +1,155 @@
+"""The `trade_inputs` export payload and each league's roster limits and trade deadline — the trade-tool epic (#113). Pure: frames and a league settings row in, a JSON-ready dict out.
+
+Limit expectations are the two real leagues' own raw settings: Sleeper's roster_positions has 15
+entries (10 starters + 5 BN) with one reserve slot and `trade_deadline` 11; ESPN's lineupSlotCounts
+sum to 17 outside slot 21 (IR), IR holds 2, and the deadline is an epoch-millisecond date.
+"""
+
+import gzip
+import json
+import random
+
+import pandas as pd
+import pytest
+
+from src.export.trade_inputs import (
+    check_budget,
+    espn_limits,
+    sleeper_limits,
+    trade_inputs_payload,
+)
+
+SLEEPER_LEAGUE = pd.Series({
+    "roster_positions": ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "SUPER_FLEX", "K", "DEF",
+                         "BN", "BN", "BN", "BN", "BN"],
+    "settings.reserve_slots": 1,
+    "settings.trade_deadline": 11,
+})
+ESPN_LEAGUE = pd.Series({
+    **{f"settings.rosterSettings.lineupSlotCounts.{slot}": count for slot, count in {
+        0: 1, 1: 0, 2: 2, 3: 0, 4: 2, 5: 0, 6: 1, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0, 12: 0, 13: 0,
+        14: 0, 15: 0, 16: 1, 17: 1, 18: 1, 19: 0, 20: 7, 21: 2, 22: 0, 23: 1, 24: 0}.items()},
+    "settings.tradeSettings.deadlineDate": 1796230800000,
+})
+
+
+# 1. Sleeper: 15 active plus 1 reserve, deadline is a week.
+def test_sleeper_limits():
+    assert sleeper_limits(SLEEPER_LEAGUE) == {
+        "active_slots": 15, "reserve_slots": 1,
+        "trade_deadline_week": 11, "trade_deadline_date": None,
+    }
+
+
+# 2. ESPN: 17 active plus 2 IR, deadline is a date (UTC, from epoch milliseconds).
+def test_espn_limits():
+    assert espn_limits(ESPN_LEAGUE) == {
+        "active_slots": 17, "reserve_slots": 2,
+        "trade_deadline_week": None, "trade_deadline_date": "2026-12-02T17:00:00Z",
+    }
+
+
+def rostered(*rows: tuple) -> pd.DataFrame:
+    """(team_id, platform_player_id, player_id, player_name, position, status)"""
+    return pd.DataFrame(rows, columns=[
+        "team_id", "platform_player_id", "player_id", "player_name", "position", "status",
+    ])
+
+
+def free(*rows: tuple) -> pd.DataFrame:
+    """(player_id, player_name, position)"""
+    return pd.DataFrame(rows, columns=["player_id", "player_name", "position"])
+
+
+def proj(**by_player: dict[int, float]) -> pd.DataFrame:
+    return pd.DataFrame(
+        [{"player_id": p, "week": w, "points": v} for p, ws in by_player.items() for w, v in ws.items()],
+        columns=["player_id", "week", "points"],
+    )
+
+
+LIMITS = {"active_slots": 15, "reserve_slots": 1,
+          "trade_deadline_week": 11, "trade_deadline_date": None}
+
+
+# 3. Each player carries one number per remaining week, as-of through 17, null on a bye; weeks
+#    outside that range are not carried.
+def test_players_carry_a_projection_per_remaining_week():
+    payload = trade_inputs_payload(
+        "sleeper", 2026, 15,
+        rostered((1, "100", "00-A", "A Back", "RB", "active")),
+        free(),
+        proj(**{"00-A": {14: 9.0, 15: 10.0, 17: 12.0, 18: 99.0}}),
+        LIMITS,
+    )
+
+    assert payload["weeks"] == [15, 16, 17]
+    assert payload["players"][0]["points"] == [10.0, None, 12.0]
+
+
+# 4. Rostered skill players are in with their team and status; kickers and defenses are not.
+def test_rostered_skill_players_only():
+    payload = trade_inputs_payload(
+        "sleeper", 2026, 10,
+        rostered(
+            (1, "100", "00-A", "A Back", "RB", "active"),
+            (1, "300", "00-C", "Hurt Back", "RB", "reserve"),
+            (1, "HOU", "HOU", "HOU", "DST", "active"),
+            (2, "K9", "00-K", "A Kicker", "K", "active"),
+        ),
+        free(), proj(), LIMITS,
+    )
+
+    got = [(p["player_name"], p["team_id"], p["status"]) for p in payload["players"]]
+    assert got == [("A Back", 1, "active"), ("Hurt Back", 1, "reserve")]
+
+
+# 5. A rostered player with no resolved player_id is still listed, with every week null — he is
+#    on a roster and cannot be projected, which is information, not an omission.
+def test_unresolved_rostered_player_is_listed_with_null_weeks():
+    payload = trade_inputs_payload(
+        "espn", 2026, 16,
+        rostered((1, "555", None, "Mystery Man", "WR", "active")),
+        free(), proj(), LIMITS,
+    )
+
+    only = payload["players"][0]
+    assert only["player_id"] is None
+    assert only["points"] == [None, None]
+
+
+# 6. Free agents come from waiver_rankings with no team and status free_agent; one without a
+#    player_id has no projection to hold and is left out.
+def test_free_agents_with_ids_only():
+    payload = trade_inputs_payload(
+        "sleeper", 2026, 17,
+        rostered(),
+        free(("00-F", "Free Agent", "WR"), (None, "Nobody Knows", "WR")),
+        proj(**{"00-F": {17: 6.5}}),
+        LIMITS,
+    )
+
+    assert [(p["player_name"], p["team_id"], p["status"], p["points"]) for p in payload["players"]] == [
+        ("Free Agent", None, "free_agent", [6.5]),
+    ]
+
+
+# 7. The file names its own key and carries the league's limits as given.
+def test_payload_names_its_key_and_limits():
+    payload = trade_inputs_payload("espn", 2026, 10, rostered(), free(), proj(), LIMITS)
+
+    assert (payload["league_key"], payload["season"], payload["week"]) == ("espn", 2026, 10)
+    assert payload["limits"] == LIMITS
+
+
+# 8. The payload budget: a file whose gzip size passes the limit is refused with its name, so a
+#    page that fits today cannot quietly stop fitting (docs/export-format-spike.md).
+def test_budget_refuses_an_oversized_file():
+    small = json.dumps({"a": 1})
+    check_budget("trade_inputs/sleeper/2026-10.json", small)
+
+    rng = random.Random(7)
+    noise = json.dumps([[rng.random() for _ in range(50)] for _ in range(4000)])
+    assert len(gzip.compress(noise.encode())) > 100_000
+    with pytest.raises(ValueError, match="2026-10"):
+        check_budget("trade_inputs/sleeper/2026-10.json", noise, max_gzip_bytes=100_000)

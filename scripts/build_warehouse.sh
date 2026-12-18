@@ -123,6 +123,11 @@ run src.gold.waiver_rankings
 run src.gold.waiver_bid_history
 run src.gold.drop_candidates
 run src.gold.waiver_pairs
+# league_rosters (trade epic #113) resolves every team's roster through the same draft_board
+# crosswalk as drop_candidates and runs lineup_fill over weekly_projections for each remaining
+# week, so it needs draft_board, weekly_projections and league_settings, all built above. Set
+# GOING_DEEP_AS_OF_WEEK to build it as of another week (e.g. 10 in the offseason).
+run src.gold.league_rosters
 run src.gold.optimal_lineup
 
 # waiver_transaction_activity (#174) only needs draft_board (fifth tier, for identity) plus the

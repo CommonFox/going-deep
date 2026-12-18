@@ -507,6 +507,14 @@ network access of their own.
   one row per (league, rostered player) floored against the same `draft_board` replacement level
   `waiver_rankings` uses, with `player_role_trend`'s role deltas and the current week's
   `injuries.report_status` riding along unblended rather than folded into the ranking.
+- `src/gold/league_rosters.py` — builds `league_rosters` and `team_positional_strength` (under
+  the trade-tool epic #113): every team's roster in both leagues (team name, `is_mine`, the same
+  `player_id` crosswalk `drop_candidates` uses, Sleeper's `DEF` as `DST`, active or reserve), and
+  each team's starting-lineup points at QB/RB/WR/TE from the as-of week through 17 via `fill_lineup`
+  over `weekly_projections`, ranked within its league. Shown, never weighted. Both take an as-of
+  week override (`GOING_DEEP_AS_OF_WEEK` or `--as-of-week`) for checking in the offseason. The
+  export also writes `trade_inputs` per (league, season, week): every rostered skill player's and
+  free agent's weekly projection for each remaining week, plus roster limits and trade deadline.
 
 ## Front end (`frontend/`)
 
