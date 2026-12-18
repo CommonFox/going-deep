@@ -12,10 +12,18 @@ export interface AvailableEntry {
   week: number;
 }
 
+/** The second key shape (schema_version 2): files keyed by season alone, with no league or week —
+ * the Stats explorer's `stats_player`, `stats_team_offense` and `stats_team_defense`. */
+export interface AvailableSeasonEntry {
+  table: string;
+  season: number;
+}
+
 export interface Manifest {
   built_at: string;
   schema_version: number;
   available: AvailableEntry[];
+  available_seasons: AvailableSeasonEntry[];
 }
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -41,8 +49,31 @@ export function stalenessWarning(
   );
 }
 
+/** Reads a manifest of either schema. A schema-1 export has no `available_seasons`; it becomes an
+ * empty list rather than a refusal, so a frontend deployed before the next export publish still
+ * loads every league-keyed page and only the Stats page reports that its files are not there yet. */
+export function normalizeManifest(
+  raw: Omit<Manifest, 'available_seasons'> & { available_seasons?: AvailableSeasonEntry[] },
+): Manifest {
+  return { ...raw, available_seasons: raw.available_seasons ?? [] };
+}
+
 export async function fetchManifest(): Promise<Manifest> {
-  return fetchExportFile<Manifest>('manifest.json');
+  return normalizeManifest(await fetchExportFile('manifest.json'));
+}
+
+/** Seasons the manifest has a file for in `table`, newest first. */
+export function availableSeasons(manifest: Manifest, table: string): number[] {
+  return manifest.available_seasons
+    .filter((entry) => entry.table === table)
+    .map((entry) => entry.season)
+    .sort((a, b) => b - a);
+}
+
+export function isSeasonAvailable(manifest: Manifest, table: string, season: number): boolean {
+  return manifest.available_seasons.some(
+    (entry) => entry.table === table && entry.season === season,
+  );
 }
 
 /** Whether `table`'s file for `key` is in the manifest's `available` list — the check a page makes

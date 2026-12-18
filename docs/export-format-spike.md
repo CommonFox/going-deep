@@ -68,6 +68,9 @@ copy, carrying:
   render mismatched fields rather than silently showing blanks.
 - `available` — which (table, league, season, week) combinations actually have files, so the SPA
   doesn't need to probe with 404s to know what exists.
+- `available_seasons` — added in `schema_version` 2 for files keyed by season alone (the Stats
+  page's `stats_*` tables, at `<table>/<season>.json`): a list of `{table, season}`. A schema-1
+  manifest has none; the SPA reads that as an empty list rather than refusing to render.
 
 The staleness *rule* carries over unchanged from `src/web/warehouse_status.py`'s
 `MAX_WAREHOUSE_AGE = timedelta(days=1)` and `staleness_warning()` — same reasoning (`"waiver claims

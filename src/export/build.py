@@ -27,6 +27,9 @@ from src import console
 from src.export.current_week import resolve_current_week
 from src.export.manifest import build_manifest
 from src.export.shape import partition_by_key, to_json_rows
+from src.export.stats import (
+    FIRST_SEASON, player_season_frame, team_defense_frame, team_offense_frame,
+)
 from src.export.trade_inputs import (
     check_budget, espn_limits, sleeper_limits, trade_inputs_payload,
 )
@@ -36,8 +39,9 @@ from src.query import q
 EXPORT_PATH = Path("data/export")
 
 # Bumped on any breaking shape change, so the SPA can refuse to render a mismatch rather than
-# silently showing blanks — the #125 spike's freshness-contract answer.
-SCHEMA_VERSION = 1
+# silently showing blanks — the #125 spike's freshness-contract answer. 2: the manifest gained
+# `available_seasons`, the key shape of the season-keyed Stats files.
+SCHEMA_VERSION = 2
 
 _KEY_COLUMNS = ["league_key", "season", "week"]
 
@@ -116,6 +120,115 @@ def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
     return files
 
 
+_WEEKLY_STATS_COLUMNS = [
+    "player_id", "player_display_name", "position", "season", "week", "season_type", "team",
+    "opponent_team", "completions", "attempts", "passing_yards", "passing_tds",
+    "passing_interceptions", "sacks_suffered", "passing_air_yards", "passing_first_downs",
+    "passing_epa", "carries", "rushing_yards", "rushing_tds", "rushing_fumbles_lost",
+    "rushing_first_downs", "rushing_epa", "receptions", "targets", "receiving_yards",
+    "receiving_tds", "receiving_air_yards", "receiving_yards_after_catch",
+    "receiving_first_downs", "receiving_epa", "target_share", "air_yards_share", "wopr",
+    "fantasy_points", "fantasy_points_ppr", "def_sacks", "def_qb_hits", "def_tackles_for_loss",
+    "def_interceptions", "def_fumbles_forced", "def_pass_defended", "def_tds",
+]
+
+# snap_counts and PFR key players by PFR's id, so both reach gsis_id through `ids`. `ids` can hold
+# more than one row per pfr_id; collapsing it first keeps the join from fanning a player out.
+_PFR_TO_GSIS = (
+    "(SELECT pfr_id, ANY_VALUE(gsis_id) AS gsis_id FROM ids "
+    "WHERE pfr_id IS NOT NULL AND gsis_id IS NOT NULL GROUP BY pfr_id)"
+)
+
+
+def _stats_files() -> list[tuple[str, int, list[dict]]]:
+    """(table, season, rows) for every Stats explorer file, one season at a time from
+    `FIRST_SEASON`. Reads the warehouse only; the caller writes."""
+    weekly = q(
+        f"SELECT {', '.join(_WEEKLY_STATS_COLUMNS)} FROM weekly_stats "
+        f"WHERE season >= {FIRST_SEASON} AND season_type = 'REG'"
+    )
+    snaps = q(
+        "SELECT i.gsis_id AS player_id, sc.season, sc.offense_snaps, sc.offense_pct "
+        f"FROM snap_counts sc JOIN {_PFR_TO_GSIS} i ON i.pfr_id = sc.pfr_player_id "
+        f"WHERE sc.game_type = 'REG' AND sc.season >= {FIRST_SEASON}"
+    )
+    # Week 0 is NGS's own season-aggregate row.
+    ngs = q(
+        "SELECT player_gsis_id AS player_id, season, "
+        "MAX(CASE WHEN stat_type = 'passing' THEN completion_percentage_above_expectation END) AS ngs_cpoe, "
+        "MAX(CASE WHEN stat_type = 'passing' THEN avg_time_to_throw END) AS time_to_throw, "
+        "MAX(CASE WHEN stat_type = 'rushing' THEN rush_yards_over_expected_per_att END) AS rush_yoe_per_att, "
+        "MAX(CASE WHEN stat_type = 'receiving' THEN avg_yac_above_expectation END) AS yac_above_exp, "
+        "MAX(CASE WHEN stat_type = 'receiving' THEN avg_separation END) AS separation "
+        f"FROM ngs_data WHERE week = 0 AND season_type = 'REG' AND season >= {FIRST_SEASON} "
+        "AND player_gsis_id IS NOT NULL GROUP BY player_gsis_id, season"
+    )
+    pfr = q(
+        f"""
+        WITH rec AS (
+            SELECT pfr_id, season, MAX("drop") AS pfr_drops, MAX(brk_tkl) AS pfr_rec_broken_tackles
+            FROM pfr_advstats_rec GROUP BY pfr_id, season
+        ), rush AS (
+            SELECT pfr_id, season, MAX(brk_tkl) AS pfr_rush_broken_tackles,
+                   MAX(yac_att) AS pfr_rush_yac_per_att
+            FROM pfr_advstats_rush GROUP BY pfr_id, season
+        ), pass AS (
+            SELECT pfr_id, season, MAX(pressure_pct) AS pfr_pressure_pct,
+                   MAX(bad_throw_pct) AS pfr_bad_throw_pct
+            FROM pfr_advstats_pass GROUP BY pfr_id, season
+        ), keys AS (
+            SELECT pfr_id, season FROM rec UNION SELECT pfr_id, season FROM rush
+            UNION SELECT pfr_id, season FROM pass
+        )
+        SELECT i.gsis_id AS player_id, k.season, rec.pfr_drops, rec.pfr_rec_broken_tackles,
+               rush.pfr_rush_broken_tackles, rush.pfr_rush_yac_per_att,
+               pass.pfr_pressure_pct, pass.pfr_bad_throw_pct
+        FROM keys k
+        JOIN {_PFR_TO_GSIS} i ON i.pfr_id = k.pfr_id
+        LEFT JOIN rec ON rec.pfr_id = k.pfr_id AND rec.season = k.season
+        LEFT JOIN rush ON rush.pfr_id = k.pfr_id AND rush.season = k.season
+        LEFT JOIN pass ON pass.pfr_id = k.pfr_id AND pass.season = k.season
+        WHERE k.season >= {FIRST_SEASON}
+        """
+    )
+    bio = q(
+        "SELECT gsis_id AS player_id, ANY_VALUE(birth_date) AS birth_date, "
+        "ANY_VALUE(height) AS height, ANY_VALUE(weight) AS weight, "
+        "ANY_VALUE(college_name) AS college_name, ANY_VALUE(draft_year) AS draft_year, "
+        "ANY_VALUE(draft_round) AS draft_round, ANY_VALUE(draft_pick) AS draft_pick, "
+        "ANY_VALUE(rookie_season) AS rookie_season FROM players "
+        "WHERE gsis_id IS NOT NULL GROUP BY gsis_id"
+    )
+    line = q(f"SELECT * FROM offensive_line_grades WHERE season >= {FIRST_SEASON}")
+    skill = q(f"SELECT * FROM skill_position_grades WHERE season >= {FIRST_SEASON}")
+
+    frames = {
+        "stats_player": (player_season_frame(weekly, snaps, ngs, pfr, bio), ["player_id"]),
+        "stats_team_offense": (team_offense_frame(weekly, line, skill), ["team"]),
+        "stats_team_defense": (team_defense_frame(weekly), ["team"]),
+    }
+    files = []
+    for table, (frame, sort_by) in frames.items():
+        for season, group in frame.groupby("season", sort=True):
+            files.append((table, int(season), to_json_rows(group, sort_by)))
+    return files
+
+
+def _write_stats_files() -> list[dict]:
+    """Write every Stats explorer file and return its `available_seasons` manifest entries."""
+    entries = []
+    row_counts: dict[str, int] = {}
+    for table, season, rows in _stats_files():
+        path = EXPORT_PATH / table / f"{season}.json"
+        _write_json(path, rows)
+        console.archived(path, len(rows))
+        entries.append({"table": table, "season": season})
+        row_counts[table] = row_counts.get(table, 0) + len(rows)
+    for table, row_count in row_counts.items():
+        console.table(table, row_count, detail="across seasons")
+    return entries
+
+
 def _current_week_entries(today: str) -> list[dict]:
     """One `{league_key, season, week}` entry per league in `league_settings`, `week` resolved by
     `resolve_current_week` against that league's own season. UTC rather than local time, matching
@@ -172,8 +285,11 @@ def build_export() -> None:
         trade_rows += len(payload["players"])
     console.table("trade_inputs", trade_rows, detail=f"across {len(trade_files)} files")
 
+    available_seasons = _write_stats_files()
+
     manifest = build_manifest(
         available, SCHEMA_VERSION, datetime.now(UTC).isoformat(timespec="seconds"),
+        available_seasons,
     )
     manifest_path = EXPORT_PATH / "manifest.json"
     _write_json(manifest_path, manifest)
