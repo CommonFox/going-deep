@@ -128,8 +128,7 @@ def test_unprojected_player_has_null_value_and_moves_nothing():
 # the as-of week), through week 18 — ros_points nets out a team's played games player by player, so
 # a team whose as-of-week game has no stats yet still has it remaining even when another team's game
 # that week has already landed (Thursday night's game, on a Sunday-morning build). One
-# `game_environment`-shaped row per team per game; a bye is simply no row. This replaces an earlier
-# test that stopped at week 17 and started after the as-of week, which undercounted.
+# `game_environment`-shaped row per team per game; a bye is simply no row.
 _GAMES = pd.DataFrame({
     "team": ["KC", "KC", "KC", "KC", "DEN", "DEN", "DEN", "KC"],
     "week": [3, 4, 5, 18, 3, 4, 5, 19],
