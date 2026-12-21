@@ -184,8 +184,7 @@ def flatten_bracket(data: list[dict]) -> pd.DataFrame:
     """One row per bracket match, in Sleeper's documented shape: `t1`/`t2` are roster ids, null
     until the earlier match is decided, and `t1_from`/`t2_from` are `{"w": match}` / `{"l": match}`,
     the winner or loser of that match; those land in `t1_w`/`t1_l`/`t2_w`/`t2_l`. `w`/`l` are the
-    winning and losing roster once the match is decided; `p` is the place a final-round match
-    decides."""
+    winning and losing roster once the match is decided; `p` is the place the match decides."""
     rows = []
     for match in data:
         row = {column: match.get(column) for column in ("r", "m", "w", "l", "p")}
