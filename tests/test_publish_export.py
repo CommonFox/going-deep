@@ -529,8 +529,7 @@ def test_a_compact_iso_timestamp_is_refused(tmp_path):
 
 
 def test_publisher_name_unset_is_refused_before_any_write(tmp_path, monkeypatch):
-    """The designation must not depend on the hostname, which macOS changes with the network
-    (GOD-69 publisher-name-stable)."""
+    """The designation must not depend on the hostname, which macOS changes with the network."""
     monkeypatch.delenv("GOING_DEEP_PUBLISHER")
     write_export(tmp_path, "G1")
     store = FakeStore()

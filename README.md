@@ -618,8 +618,8 @@ rebuild to the deployed site, and why.
    (required, never the hostname), in the store as `publisher.json`, and a publish from any other computer
    is refused before it writes anything; `python scripts/publish_export.py --designate` hands the
    role over. Worktrees of the designated computer take turns through one per-computer lock. Blobs left at the store root by the earlier flat layout are outside the
-   two-generation count and never touched by the publisher; deleting them is cleanup for the crew
-   once the cutover is verified and the captain has approved it. Deliberately
+   two-generation count and never touched by the publisher; deleting them is a separate
+   cleanup, done only once the cutover is verified and deletion has been approved. Deliberately
    a separate step from (1): the export write has to stay local-only and reproducible from the raw
    archive alone, and handing the result to Vercel is a distinct, network-dependent action that can
    fail without threatening that. Requires `BLOB_READ_WRITE_TOKEN` (`.env.example`).

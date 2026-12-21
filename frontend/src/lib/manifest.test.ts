@@ -158,7 +158,7 @@ describe('parseManifest pointer validation', () => {
   })
 })
 
-/** GOD-54 complete-export part, captain's choice: keep the last schema-1 export readable until a
+/** GOD-54 complete-export part, a deliberate choice: keep the last schema-1 export readable until a
  * matching schema-2 publish succeeds, so a failed first publish leaves pages working. */
 describe('fetchManifest on the last schema-1 export', () => {
   afterEach(() => {

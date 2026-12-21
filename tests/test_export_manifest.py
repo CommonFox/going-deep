@@ -177,7 +177,7 @@ def test_the_gate_and_the_manifest_share_one_week_loader(monkeypatch):
 
 
 # 16. The build's manifest carries exactly what the shared loader returns, so the gate and the
-#     export cannot read the week through two different queries (GOD-69 week-loader-not-shared).
+#     export cannot read the week through two different queries.
 def test_build_export_publishes_the_shared_loaders_week(tmp_path, monkeypatch):
     import json
 
