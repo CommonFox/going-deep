@@ -521,10 +521,12 @@ network access of their own.
   zeroed, so `fill_lineup` can still correctly bench him without the gap reading as "no signal".
 - `src/gold/matchup.py` — builds `matchup_projection` for the Matchup page: one row per (league, week)
   for weeks 16 and 17 holding my projected optimal lineup total, my opponent's, and a state —
-  `matchup`, `bye`, `eliminated` or `pending` (neither platform lists a playoff pairing until the
+  `matchup`, `bye`, `eliminated` or `pending` (a platform lists a playoff pairing only once the
   round before it is decided). Both sides are seated by the same rule the lineup page uses, kickers
   and punters on the in-house model. Totals only: the opponent's players never leave the warehouse,
-  only a count of starters with no projection, and no win probability or verdict is computed.
+  only a count of starters with no projection, and no win probability or verdict is computed. Sleeper's
+  states come from its archived official `winners_bracket` (`sleeper_winners_bracket`), never from
+  standings.
 - `src/gold/waiver_rankings.py` — builds `waiver_rankings` (#83): one row per (league, week,
   available player) carrying both this week's points and rest-of-season points, kept visibly distinct
   rather than blended into one waiver score, so "who helps me this week" and "who helps me the rest of

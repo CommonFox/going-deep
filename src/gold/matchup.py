@@ -32,15 +32,16 @@ and leaves the reading to the drafter.
 
 ## Which state a week is in
 
-Neither platform lists a playoff pairing until the previous round is decided — Sleeper's rows for a
-week carry no `matchup_id` and ESPN's schedule simply stops — so "I don't know my opponent yet" is
-the ordinary state for week 16 now and week 17 until week 16 settles. States, in precedence order:
+A pairing is listed only once the platform has resolved both sides: ESPN's schedule stops at the
+current round, and Sleeper's `winners_bracket` leaves a later round's sides as "winner of match N"
+until match N is decided. So "I don't know my opponent yet" is the ordinary state for a later
+playoff week. Sleeper's states come from that official bracket (archived by `src/silver/sleeper.py`
+into `sleeper_winners_bracket`), never inferred from standings or weekly scores. States, in
+precedence order:
 
-- `eliminated`: outside the playoff field (seed worse than the field size), or lost a decided
-  playoff round before this week — by ESPN's declared winner, or for Sleeper by the higher score in
-  a week its `last_scored_leg` has passed. Sleeper has no seed field, so seeds are ranked here from wins,
-  then points scored — the order the regular season sets the bracket by. ESPN's own `playoffSeed`
-  is used as is.
+- `eliminated`: not in the playoff field — the bracket never names the roster, or ESPN's
+  `playoffSeed` is past the playoff team count — or lost a decided playoff round before this week,
+  by the platform's recorded loser (Sleeper's bracket `l`, ESPN's declared `winner`).
 - `matchup`: paired.
 - `bye`: the platform lists pairings for the week and lists me with no opponent.
 - `pending`: no pairing for me yet. Totals for my own lineup are still shown.
@@ -117,23 +118,60 @@ def lineup_summary(optimal: pd.DataFrame) -> dict:
     }
 
 
-def sleeper_pairings(rows: pd.DataFrame) -> Pairings:
-    """`week -> [(roster, opponent)]` from `sleeper_matchups` rows (`week`, `roster_id`,
-    `matchup_id`). A roster with a blank id is a bye only in a week where somebody has an id; in a
-    week where nobody does the platform has not set the pairings, and the week is an empty list."""
+def bracket_pairings(bracket: pd.DataFrame, playoff_start: int) -> Pairings:
+    """`week -> [(roster, opponent)]` from Sleeper's `winners_bracket`, round 1 being
+    `playoff_start`. A side counts once the platform has resolved it: a roster id, or the winner or
+    loser of an earlier match that has been decided. A pairing with an unresolved side is left
+    out, and a roster that first appears in a later round than `r` had a bye in round `r`."""
+    decided = {int(m.m): m for m in bracket.itertuples()}
+
+    def side(match, which: str) -> int | None:
+        direct = getattr(match, which)
+        if pd.notna(direct):
+            return int(direct)
+        for column, result in ((f"{which}_w", "w"), (f"{which}_l", "l")):
+            source = getattr(match, column)
+            if pd.notna(source):
+                outcome = getattr(decided[int(source)], result)
+                return int(outcome) if pd.notna(outcome) else None
+        return None
+
+    by_round: dict[int, list[tuple[int | None, int | None]]] = {}
+    for match in bracket.itertuples():
+        by_round.setdefault(int(match.r), []).append((side(match, "t1"), side(match, "t2")))
+
+    named_from = {
+        r: {team for later, matches in by_round.items() if later > r
+            for pair in matches for team in pair if team is not None}
+        for r in by_round
+    }
     pairings: Pairings = {}
-    for week, group in rows.groupby("week"):
-        paired = group[group["matchup_id"].notna()]
-        if paired.empty:
-            pairings[int(week)] = []
-            continue
-        entries: list[tuple[int, int | None]] = []
-        for _, pair in paired.groupby("matchup_id"):
-            ids = sorted(int(roster) for roster in pair["roster_id"])
-            entries.append((ids[0], ids[1] if len(ids) > 1 else None))
-        entries += [(int(roster), None) for roster in group[group["matchup_id"].isna()]["roster_id"]]
-        pairings[int(week)] = sorted(entries, key=lambda pair: pair[0])
+    for r, matches in sorted(by_round.items()):
+        entries: list[tuple[int, int | None]] = [
+            (min(a, b), max(a, b)) for a, b in matches if a is not None and b is not None
+        ]
+        playing = {team for pair in matches for team in pair if team is not None}
+        entries += [(team, None) for team in sorted(named_from[r] - playing)]
+        pairings[playoff_start + r - 1] = entries
     return pairings
+
+
+def bracket_losers(bracket: pd.DataFrame, playoff_start: int) -> dict[int, set[int]]:
+    """`week -> rosters the platform recorded as losing`, from the bracket's `l` column."""
+    losers: dict[int, set[int]] = {}
+    for match in bracket.itertuples():
+        if pd.notna(match.l):
+            losers.setdefault(playoff_start + int(match.r) - 1, set()).add(int(match.l))
+    return losers
+
+
+def bracket_field(bracket: pd.DataFrame) -> set[int] | None:
+    """Every roster the bracket names directly or as a recorded winner or loser; `None` before the
+    playoffs are seeded, when nothing is known about who is in."""
+    if bracket.empty:
+        return None
+    named = pd.concat([bracket[c] for c in ("t1", "t2", "w", "l")]).dropna()
+    return {int(team) for team in named}
 
 
 def espn_pairings(rows: pd.DataFrame) -> Pairings:
@@ -145,29 +183,6 @@ def espn_pairings(rows: pd.DataFrame) -> Pairings:
         entry = (away, int(row.home_team)) if away is not None else (int(row.home_team), None)
         pairings.setdefault(int(row.matchupPeriodId), []).append(entry)
     return pairings
-
-
-def sleeper_seeds(rosters: pd.DataFrame) -> dict[int, int]:
-    """`roster_id -> seed` from `wins` then `fpts` (points scored, decimals folded in)."""
-    ranked = rosters.sort_values(["wins", "fpts"], ascending=False, kind="stable")
-    return {int(roster): seed for seed, roster in enumerate(ranked["roster_id"], start=1)}
-
-
-def sleeper_losers(
-    pairings: Pairings, scores: dict[int, dict[int, float]], decided: set[int],
-) -> dict[int, set[int]]:
-    """`week -> teams that lost` for each decided week, the lower score of a pair; a tie names
-    nobody, since Sleeper declares no winner to break it."""
-    losers: dict[int, set[int]] = {}
-    for week in decided:
-        for first, second in pairings.get(week, []):
-            if second is None:
-                continue
-            week_scores = scores.get(week, {})
-            a, b = week_scores.get(first, 0.0), week_scores.get(second, 0.0)
-            if a != b:
-                losers.setdefault(week, set()).add(first if a < b else second)
-    return losers
 
 
 def espn_losers(rows: pd.DataFrame) -> dict[int, set[int]]:
@@ -201,11 +216,10 @@ def _opponent(team: int, week_pairings: list[tuple[int, int | None]]) -> int | N
 
 
 def week_state(
-    team: int, week: int, pairings: Pairings, seed: int | None, playoff_teams: int,
-    lost_week: int | None,
+    team: int, week: int, pairings: Pairings, in_field: bool | None, lost_week: int | None,
 ) -> str:
     """`eliminated`, `matchup`, `bye` or `pending` — see the module docstring for the order."""
-    if (seed is not None and seed > playoff_teams) or (lost_week is not None and lost_week < week):
+    if in_field is False or (lost_week is not None and lost_week < week):
         return "eliminated"
     week_pairings = pairings.get(week, [])
     if _opponent(team, week_pairings) is not None:
@@ -235,24 +249,21 @@ def matchup_row(
     }
 
 
-def _league_inputs(league_key: str) -> tuple[Pairings, dict[int, set[int]], dict, int, int]:
-    """`(pairings, losers by week, seeds, playoff field size, first playoff week)` for one
-    league, read from its raw matchup, roster and settings tables."""
+def _league_inputs(league_key: str) -> tuple[Pairings, dict[int, set[int]], set[int] | None, int]:
+    """`(pairings, losers by week, playoff field, first playoff week)` for one league, read from
+    its raw tables. The field is every roster in the playoffs, or `None` when the platform has not
+    said yet.
+
+    Sleeper: the official `winners_bracket` (see `src/silver/sleeper.py`) names the pairings, the
+    recorded losers and who is in, with the first playoff week from the league's settings. ESPN:
+    its schedule rows give the pairings and the declared winner of each, and each team's
+    `playoffSeed` against the playoff team count gives the field."""
     if league_key == "sleeper":
-        rows = q("SELECT week, roster_id, matchup_id, points FROM sleeper_matchups")
-        league = q("SELECT * FROM sleeper_league").iloc[0]
-        rosters = q(
-            'SELECT roster_id, "settings.wins" AS wins, '
-            '"settings.fpts" + "settings.fpts_decimal" / 100.0 AS fpts FROM sleeper_rosters'
-        )
-        scores: dict = {}
-        for row in rows.itertuples():
-            scores.setdefault(int(row.week), {})[int(row.roster_id)] = float(row.points)
-        decided = set(range(1, int(league["settings.last_scored_leg"]) + 1))
-        pairings = sleeper_pairings(rows)
+        bracket = q("SELECT * FROM sleeper_winners_bracket")
+        start = int(q("SELECT * FROM sleeper_league").iloc[0]["settings.playoff_week_start"])
         return (
-            pairings, sleeper_losers(pairings, scores, decided), sleeper_seeds(rosters),
-            int(league["settings.playoff_teams"]), int(league["settings.playoff_week_start"]),
+            bracket_pairings(bracket, start), bracket_losers(bracket, start),
+            bracket_field(bracket), start,
         )
     rows = q(
         'SELECT matchupPeriodId, "away.teamId" AS away_team, "home.teamId" AS home_team, '
@@ -260,10 +271,10 @@ def _league_inputs(league_key: str) -> tuple[Pairings, dict[int, set[int]], dict
     )
     league = q("SELECT * FROM espn_league").iloc[0]
     teams = q("SELECT id, playoffSeed FROM espn_teams")
-    seeds = {int(r.id): int(r.playoffSeed) for r in teams.itertuples() if r.playoffSeed > 0}
+    count = int(league["settings.scheduleSettings.playoffTeamCount"])
+    field = {int(r.id) for r in teams.itertuples() if 0 < r.playoffSeed <= count}
     return (
-        espn_pairings(rows), espn_losers(rows), seeds,
-        int(league["settings.scheduleSettings.playoffTeamCount"]),
+        espn_pairings(rows), espn_losers(rows), field if (teams["playoffSeed"] > 0).any() else None,
         int(league["settings.scheduleSettings.matchupPeriodCount"]) + 1,
     )
 
@@ -271,8 +282,7 @@ def _league_inputs(league_key: str) -> tuple[Pairings, dict[int, set[int]], dict
 def league_rows(
     league_key: str, season: int, slots: dict[str, int], flex: int, superflex: int,
     rosters: pd.DataFrame, priced: pd.DataFrame, optimal: pd.DataFrame, pairings: Pairings,
-    losers: dict[int, set[int]], mine_id: int, seed: int | None, playoff_teams: int,
-    playoff_start: int,
+    losers: dict[int, set[int]], mine_id: int, in_field: bool | None, playoff_start: int,
 ) -> list[dict]:
     """One league's `matchup_projection` rows, one per week in `MATCHUP_WEEKS`.
 
@@ -286,7 +296,7 @@ def league_rows(
     rows = []
     for week in MATCHUP_WEEKS:
         lost = lost_playoff_week(mine_id, losers, playoff_start, week)
-        state = week_state(mine_id, week, pairings, seed, playoff_teams, lost)
+        state = week_state(mine_id, week, pairings, in_field, lost)
         opponent_id = _opponent(mine_id, pairings.get(week, [])) if state == "matchup" else None
         theirs = None
         if opponent_id is not None:
@@ -344,7 +354,7 @@ def matchup_frame() -> pd.DataFrame:
             console.note(f"matchup_projection: no roster of mine in {league_key}; no rows")
             continue
         mine_id = int(mine["team_id"].iloc[0])
-        pairings, losers, seeds, playoff_teams, playoff_start = _league_inputs(league_key)
+        pairings, losers, field, playoff_start = _league_inputs(league_key)
         priced = apply_specialist_projections(
             projections[
                 (projections["season"] == season) & (projections["scoring"] == _scoring_basis(league))
@@ -357,7 +367,7 @@ def matchup_frame() -> pd.DataFrame:
             int(league["flex_slots"]), int(league["superflex_slots"]),
             league_rosters, priced,
             optimal[(optimal["league_key"] == league_key) & (optimal["season"] == season)],
-            pairings, losers, mine_id, seeds.get(mine_id), playoff_teams, playoff_start,
+            pairings, losers, mine_id, None if field is None else mine_id in field, playoff_start,
         )
 
     # object dtype: this DuckDB cannot read pandas 3's `str` dtype in a replacement scan.

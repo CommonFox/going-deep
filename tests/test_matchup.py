@@ -14,15 +14,15 @@ import pytest
 
 from src.export.shape import to_json_rows
 from src.gold.matchup import (
+    bracket_field,
+    bracket_losers,
+    bracket_pairings,
     espn_losers,
     espn_pairings,
     league_rows,
     lineup_summary,
     lost_playoff_week,
     matchup_row,
-    sleeper_losers,
-    sleeper_pairings,
-    sleeper_seeds,
     team_projection,
     week_state,
 )
@@ -112,18 +112,6 @@ def test_a_bye_week_bench_player_is_not_a_flagged_starter():
 
 # --- who plays whom, as each platform lists it ---------------------------------------------------
 
-def test_sleeper_rosters_sharing_a_matchup_id_are_paired_and_a_blank_id_beside_pairs_is_a_bye():
-    rows = pd.DataFrame({
-        "week": [15, 15, 15, 15, 16, 16],
-        "roster_id": [1, 2, 3, 4, 1, 2],
-        "matchup_id": [1.0, 1.0, 2.0, None, None, None],
-    })
-    pairings = sleeper_pairings(rows)
-    assert pairings[15] == [(1, 2), (3, None), (4, None)]
-    # Nobody has a matchup id in week 16: the platform has not set it, which is not a bye.
-    assert pairings[16] == []
-
-
 def test_espn_home_only_rows_are_byes():
     rows = pd.DataFrame({
         "matchupPeriodId": [15, 15], "away_team": [6.0, None], "home_team": [2, 10],
@@ -131,35 +119,65 @@ def test_espn_home_only_rows_are_byes():
     assert espn_pairings(rows)[15] == [(6, 2), (10, None)]
 
 
-def test_sleeper_seeds_rank_by_wins_then_points():
-    rosters = pd.DataFrame({
-        "roster_id": [1, 2, 3], "wins": [10, 12, 10], "fpts": [1500.5, 1400.0, 1600.25],
-    })
-    assert sleeper_seeds(rosters) == {2: 1, 3: 2, 1: 3}
+def bracket(*rows: dict) -> pd.DataFrame:
+    """Sleeper's winners_bracket as `flatten_bracket` loads it: a side is a roster id (`t1`) or the
+    winner (`t1_w`) or loser (`t1_l`) of an earlier match."""
+    columns = ["r", "m", "t1", "t1_w", "t1_l", "t2", "t2_w", "t2_l", "w", "l"]
+    return pd.DataFrame(rows, columns=columns)
+
+
+# An invented six-team bracket, week 15 = round 1. Seeds 1 and 2 (rosters 1, 2) have the round-1
+# bye; 3 beat 6; 4 v 5 is still being played; the round-2 side of the 3-v-6 winner is known.
+BRACKET = bracket(
+    {"r": 1, "m": 1, "t1": 3, "t2": 6, "w": 3, "l": 6},
+    {"r": 1, "m": 2, "t1": 4, "t2": 5},
+    {"r": 2, "m": 3, "t1": 1, "t2_w": 1},
+    {"r": 2, "m": 4, "t1": 2, "t2_w": 2},
+    {"r": 3, "m": 5, "t1_w": 3, "t2_w": 4},
+    {"r": 3, "m": 6, "t1_l": 3, "t2_l": 4},
+)
+
+
+def test_bracket_pairs_only_sides_the_platform_has_resolved_and_lists_round_one_byes():
+    pairings = bracket_pairings(BRACKET, playoff_start=15)
+    assert sorted(pairings[15]) == [(1, None), (2, None), (3, 6), (4, 5)]
+    # Match 3's second side is the winner of match 1, which is decided (roster 3); match 4's is
+    # the winner of the undecided match 2, so that pairing stays unlisted. Round 3 names nobody.
+    assert pairings[16] == [(1, 3)]
+    assert pairings.get(17, []) == []
+
+
+def test_bracket_losers_are_the_platforms_recorded_losers_by_week():
+    assert bracket_losers(BRACKET, playoff_start=15) == {15: {6}}
+
+
+def test_bracket_field_is_every_roster_the_bracket_names():
+    assert bracket_field(BRACKET) == {1, 2, 3, 4, 5, 6}
+    assert bracket_field(bracket()) is None
 
 
 # --- bye and elimination states -------------------------------------------------------------------
 
 def test_state_is_pending_until_the_platform_lists_the_pairing():
-    assert week_state(6, 16, {16: []}, seed=1, playoff_teams=6, lost_week=None) == "pending"
-    assert week_state(6, 17, {}, seed=1, playoff_teams=6, lost_week=None) == "pending"
+    assert week_state(6, 16, {16: []}, in_field=True, lost_week=None) == "pending"
+    assert week_state(6, 17, {}, in_field=True, lost_week=None) == "pending"
 
 
 def test_state_is_matchup_when_paired_and_bye_when_listed_without_an_opponent():
     pairings = {16: [(6, 2), (1, None)]}
-    assert week_state(6, 16, pairings, seed=1, playoff_teams=6, lost_week=None) == "matchup"
-    assert week_state(1, 16, pairings, seed=2, playoff_teams=6, lost_week=None) == "bye"
+    assert week_state(6, 16, pairings, in_field=True, lost_week=None) == "matchup"
+    assert week_state(1, 16, pairings, in_field=True, lost_week=None) == "bye"
 
 
 def test_a_team_outside_the_playoff_field_is_eliminated_even_when_paired():
     pairings = {16: [(6, 2)]}
-    assert week_state(6, 16, pairings, seed=7, playoff_teams=6, lost_week=None) == "eliminated"
+    assert week_state(6, 16, pairings, in_field=False, lost_week=None) == "eliminated"
 
 
 def test_a_lost_playoff_round_eliminates_every_later_week_but_not_its_own():
     pairings = {15: [(6, 2)], 16: [(6, 9)]}
-    assert week_state(6, 16, pairings, seed=5, playoff_teams=6, lost_week=15) == "eliminated"
-    assert week_state(6, 15, pairings, seed=5, playoff_teams=6, lost_week=15) == "matchup"
+    assert week_state(6, 16, pairings, in_field=True, lost_week=15) == "eliminated"
+    assert week_state(6, 15, pairings, in_field=True, lost_week=15) == "matchup"
 
 
 def test_lost_playoff_week_is_the_first_decided_playoff_round_the_team_lost():
@@ -170,15 +188,6 @@ def test_lost_playoff_week_is_the_first_decided_playoff_round_the_team_lost():
     assert lost_playoff_week(6, {14: {6}}, playoff_start=15, before=16) is None
     # A loss in the week asked about is not "before" it.
     assert lost_playoff_week(6, {16: {6}}, playoff_start=15, before=16) is None
-
-
-def test_sleeper_loser_is_the_lower_score_of_a_decided_week_only():
-    pairings = {15: [(6, 2)], 16: [(6, 9)]}
-    scores = {15: {6: 100.0, 2: 120.0}, 16: {6: 1.0, 9: 2.0}}
-    assert sleeper_losers(pairings, scores, decided={15}) == {15: {6}}
-    assert sleeper_losers(pairings, scores, decided=set()) == {}
-    # Sleeper declares no winner for a tie, so nobody is named a loser.
-    assert sleeper_losers({15: [(6, 2)]}, {15: {6: 100.0, 2: 100.0}}, decided={15}) == {}
 
 
 def test_espn_declared_winner_decides_even_when_the_points_tie():
@@ -197,10 +206,10 @@ def test_a_declared_tiebreak_loss_eliminates_and_a_confirmed_bye_is_not_pending(
         "matchupPeriodId": [15], "away_team": [6.0], "home_team": [2], "winner": ["HOME"],
     }))
     lost = lost_playoff_week(6, losers, playoff_start=15, before=16)
-    assert week_state(6, 16, {16: [(2, 9)]}, seed=5, playoff_teams=6, lost_week=lost) == "eliminated"
+    assert week_state(6, 16, {16: [(2, 9)]}, in_field=True, lost_week=lost) == "eliminated"
     # Pairings exist for the week and list me without an opponent: a bye, not an unassigned opponent.
-    assert week_state(3, 16, {16: [(2, 9), (3, None)]}, seed=1, playoff_teams=6, lost_week=None) == "bye"
-    assert week_state(3, 16, {16: []}, seed=1, playoff_teams=6, lost_week=None) == "pending"
+    assert week_state(3, 16, {16: [(2, 9), (3, None)]}, in_field=True, lost_week=None) == "bye"
+    assert week_state(3, 16, {16: []}, in_field=True, lost_week=None) == "pending"
 
 
 # --- the row the export carries ------------------------------------------------------------------
@@ -291,8 +300,7 @@ def test_league_rows_price_the_opponent_by_the_model_and_leave_their_players_out
     slots, rosters, priced, optimal = _league_fixture()
     rows = league_rows(
         "espn", 2026, slots, 0, 0, rosters, priced, optimal,
-        pairings={16: [(1, 2), (3, None)]}, losers={}, mine_id=1, seed=1, playoff_teams=6,
-        playoff_start=15,
+        pairings={16: [(1, 2), (3, None)]}, losers={}, mine_id=1, in_field=True, playoff_start=15,
     )
     week16, week17 = rows
     assert week16["state"] == "matchup"
@@ -319,8 +327,7 @@ def test_league_rows_for_an_eliminated_team_carry_no_totals():
     slots, rosters, priced, optimal = _league_fixture()
     rows = league_rows(
         "espn", 2026, slots, 0, 0, rosters, priced, optimal,
-        pairings={16: [(1, 2)]}, losers={15: {1}}, mine_id=1, seed=5, playoff_teams=6,
-        playoff_start=15,
+        pairings={16: [(1, 2)]}, losers={15: {1}}, mine_id=1, in_field=True, playoff_start=15,
     )
     assert [row["state"] for row in rows] == ["eliminated", "eliminated"]
     assert all(row["my_total"] is None for row in rows)
@@ -401,3 +408,40 @@ def test_the_refresh_publishes_model_priced_totals_under_the_right_league_and_we
 def test_without_the_model_the_published_opponent_total_changes(monkeypatch, tmp_path):
     _, week16 = _publish(monkeypatch, tmp_path, _stand_in_tables(with_model=False))
     assert week16["opponent_total"] == 29.0
+
+
+def test_a_sleeper_league_is_published_from_its_winners_bracket(monkeypatch, tmp_path):
+    tables = {k: v for k, v in _stand_in_tables().items() if not k.startswith("espn")}
+    for name in ("league_settings", "league_rosters", "kicker_punter_weekly", "optimal_lineup"):
+        tables[name] = tables[name].assign(league_key="sleeper")
+    tables["sleeper_league"] = pd.DataFrame([{"settings.playoff_week_start": 15}])
+    tables["sleeper_winners_bracket"] = BRACKET
+
+    import src.export.build as export
+    from src.gold import matchup
+
+    monkeypatch.setattr(matchup, "q", lambda sql, params=None: tables[sql.split("FROM ")[1].split()[0]].copy())
+    monkeypatch.setattr(export, "EXPORT_PATH", tmp_path)
+    export.write_table("matchup_projection", matchup.matchup_frame())
+    week16 = json.loads((tmp_path / "matchup_projection" / "sleeper" / "2026-16.json").read_text())[0]
+    week17 = json.loads((tmp_path / "matchup_projection" / "sleeper" / "2026-17.json").read_text())[0]
+
+    assert week16["state"] == "matchup"
+    assert week16["opponent_name"] == "Other"
+    assert week16["opponent_total"] == 99.0
+    assert week17["state"] == "pending"
+
+
+def test_a_sleeper_team_the_bracket_never_names_is_eliminated(monkeypatch, tmp_path):
+    tables = {k: v for k, v in _stand_in_tables().items() if not k.startswith("espn")}
+    for name in ("league_settings", "league_rosters", "kicker_punter_weekly", "optimal_lineup"):
+        tables[name] = tables[name].assign(league_key="sleeper")
+    tables["sleeper_league"] = pd.DataFrame([{"settings.playoff_week_start": 15}])
+    tables["sleeper_winners_bracket"] = bracket(
+        {"r": 1, "m": 1, "t1": 7, "t2": 8, "w": 7, "l": 8}, {"r": 2, "m": 2, "t1": 9, "t2_w": 1},
+    )
+    from src.gold import matchup
+
+    monkeypatch.setattr(matchup, "q", lambda sql, params=None: tables[sql.split("FROM ")[1].split()[0]].copy())
+    states = matchup.matchup_frame()["state"].tolist()
+    assert states == ["eliminated", "eliminated"]
