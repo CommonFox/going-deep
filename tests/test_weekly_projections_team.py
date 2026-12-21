@@ -57,7 +57,7 @@ def _table(con, name, defaults, rows):
     con.unregister("_src")
 
 
-def _build(sleeper_projections=(), draft_board=(), ids=(), sleeper_players=()):
+def _build(sleeper_projections=(), draft_board=(), ids=(), sleeper_players=(), overrides=None):
     con = duckdb.connect()
     register_functions(con)
     _table(con, "sleeper_projections", _SLEEPER_PROJECTION, sleeper_projections)
@@ -68,7 +68,7 @@ def _build(sleeper_projections=(), draft_board=(), ids=(), sleeper_players=()):
     con.execute("CREATE TABLE sleeper_nfl_state AS SELECT 15 AS week")
     for table in ("qb", "rb", "wr", "te", "k", "dst"):
         _table(con, f"fantasypros_weekly_rankings_{table}", _FP, [])
-    con.execute(_build_sql())
+    con.execute(_build_sql() if overrides is None else _build_sql(overrides))
     return con
 
 
@@ -249,3 +249,10 @@ def test_duplicate_crosswalk_names_do_not_fan_out_a_fantasypros_rank():
     out = con.sql("SELECT scoring, COUNT(*) n, MIN(fantasypros_rank_ecr) r FROM weekly_projections GROUP BY 1").df()
 
     assert out["n"].tolist() == [1, 1] and out["r"].tolist() == [12, 12]
+
+
+def test_the_build_survives_the_overrides_being_pruned_to_nothing():
+    # Intent: the override list is meant to be emptied once the crosswalk catches up.
+    con = _build(sleeper_projections=[{}], draft_board=[{}], overrides={})
+
+    assert [row["player_id"] for row in _rows(con)] == ["00-0000001", "00-0000001"]

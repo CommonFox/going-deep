@@ -180,14 +180,28 @@ def _scoring_arm(scoring: str, points_column: str) -> str:
     """
 
 
-_OVERRIDE_VALUES = ", ".join(
-    "('{}', '{}', '{}')".format(
-        sleeper_id.replace("'", "''"), gsis_id.replace("'", "''"), name.replace("'", "''")
-    )
-    for gsis_id, (sleeper_id, name) in WEEKLY_SLEEPER_ID_OVERRIDES.items()
-)
+def _override_rows(overrides: dict[str, tuple[str, str]]) -> str:
+    """The overrides as a derived table `o(sleeper_id, player_id, player_name)`.
 
-_IDENTITY_SQL = f"""
+    An empty list is a table with no rows: DuckDB rejects `VALUES` with nothing in it, and the
+    overrides are meant to be pruned to nothing once the crosswalk catches up.
+    """
+    if not overrides:
+        return (
+            "(SELECT CAST(NULL AS VARCHAR), CAST(NULL AS VARCHAR), CAST(NULL AS VARCHAR) "
+            "WHERE false) AS o(sleeper_id, player_id, player_name)"
+        )
+    values = ", ".join(
+        "('{}', '{}', '{}')".format(
+            sleeper_id.replace("'", "''"), gsis_id.replace("'", "''"), name.replace("'", "''")
+        )
+        for gsis_id, (sleeper_id, name) in overrides.items()
+    )
+    return f"(VALUES {values}) AS o(sleeper_id, player_id, player_name)"
+
+
+def _identity_sql(overrides: dict[str, tuple[str, str]]) -> str:
+    return f"""
 board_identity AS (
     -- One row per Sleeper ID, even though draft_board holds one per (league_key x player): every
     -- league resolves the same player to the same sleeper_id (see sleeper_ids.py), so this is a
@@ -217,7 +231,7 @@ crosswalk_candidates AS (
     SELECT o.sleeper_id, o.player_id, o.player_name,
            (SELECT ANY_VALUE(position) FROM sleeper_projections p WHERE p.sleeper_id = o.sleeper_id),
            9999 AS rank
-    FROM (VALUES {_OVERRIDE_VALUES}) AS o(sleeper_id, player_id, player_name)
+    FROM {_override_rows(overrides)}
 ),
 crosswalk_by_id AS (
     SELECT sleeper_id, ARG_MAX(player_id, rank) AS player_id,
@@ -245,9 +259,10 @@ identity AS (
 ),
 """
 
-_BUILD_SQL = f"""
+def _build_sql(overrides: dict[str, tuple[str, str]] = WEEKLY_SLEEPER_ID_OVERRIDES) -> str:
+    return f"""
 CREATE OR REPLACE TABLE weekly_projections AS
-WITH {_IDENTITY_SQL}
+WITH {_identity_sql(overrides)}
 current_week AS (
     SELECT week FROM sleeper_nfl_state
 ),
@@ -318,10 +333,6 @@ FROM (
 """
 
 
-def _build_sql() -> str:
-    return _BUILD_SQL
-
-
 def register_functions(con: duckdb.DuckDBPyConnection) -> None:
     con.create_function("to_merge_name", merge_name, ["VARCHAR"], "VARCHAR")
     con.create_function("normalize_team", normalize_team, ["VARCHAR"], "VARCHAR")
@@ -338,7 +349,7 @@ def unresolved_projections(con: duckdb.DuckDBPyConnection):
     """
     return con.execute(
         f"""
-        WITH {_IDENTITY_SQL.rstrip().rstrip(",")}
+        WITH {_identity_sql(WEEKLY_SLEEPER_ID_OVERRIDES).rstrip().rstrip(",")}
         SELECT s.sleeper_id, ANY_VALUE(s.player_name) AS player_name,
                ANY_VALUE(s.position) AS position, ANY_VALUE(s.team) AS team
         FROM sleeper_projections s

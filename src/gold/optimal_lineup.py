@@ -103,7 +103,8 @@ _BENCH_OUTPUT_COLUMNS = [
 
 def resolve_player_ids(roster: pd.DataFrame, identity: pd.DataFrame) -> pd.DataFrame:
     """`roster` (`my_roster`'s shape) with a `player_id` column resolved through `identity`
-    (`draft_board`'s `player_id`/`sleeper_id`/`espn_id`, one row per player).
+    (`draft_board`'s `player_id`/`sleeper_id`/`espn_id`, plus the Sleeper ids `weekly_projections`
+    resolved beyond the board, so a player can appear on more than one row).
 
     Joined on whichever platform ID column matches a roster row's `league_key`. A row the identity
     crosswalk doesn't cover gets `player_id` set to `None` rather than being dropped — see the

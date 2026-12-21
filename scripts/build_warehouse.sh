@@ -113,10 +113,11 @@ run src.gold.player_archetypes
 run src.gold.draft_board
 run src.gold.draft_plan
 run src.gold.weekly_projections
-# Needs sleeper_projection_stats (silver), draft_board's sleeper_id map and game_environment.
+# Needs sleeper_projection_stats (silver), weekly_projections (identity and each week's team) and
+# game_environment.
 run src.gold.weekly_stat_projections
-# Needs league_settings, game_environment and weather; weekly_player_context and optimal_lineup
-# both rank kickers on it.
+# Needs league_settings, game_environment, weather and weekly_projections (each kicker's team that
+# week); weekly_player_context and optimal_lineup both rank kickers on it.
 run src.gold.kicker_punter_weekly
 # schedule_strength reads weekly_stats and schedules (silver), league_settings (first tier) and
 # sleeper_league/espn_league (silver, for each league's playoff start), and scores kickers with

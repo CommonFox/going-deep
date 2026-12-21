@@ -143,9 +143,12 @@ def build_streamer_projections() -> None:
             "  UNION ALL "
             "  SELECT player_id, player_name, position, team FROM weekly_projections "
             "  WHERE season = ? AND week = ? "
-            "    AND player_id NOT IN (SELECT player_id FROM draft_board WHERE league_key = ?)"
+            "    AND player_id NOT IN (SELECT player_id FROM draft_board WHERE league_key = ?) "
+            # A league that starts no punter has none on its board; adding every weekly punter would
+            # put a page of rows on it that it can never use.
+            "    AND position IN (SELECT position FROM draft_board WHERE league_key = ?)"
             ") WHERE position IN ('K', 'DST', 'P') GROUP BY player_id, position",
-            [league_key, season, int(as_of_week), league_key],
+            [league_key, season, int(as_of_week), league_key, league_key],
         ).df()
         sleeper = con.execute(
             "SELECT player_id, week, sleeper_points, team FROM weekly_projections "
