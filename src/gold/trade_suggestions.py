@@ -52,7 +52,7 @@ import duckdb
 import pandas as pd
 
 from src import console
-from src.export.trade_inputs import espn_limits, sleeper_limits
+from src.export.trade_inputs import espn_limits, scoring_projections, sleeper_limits
 from src.gold.draft_board import _scoring_basis
 from src.gold.trade_eval import (
     _LAST_REGULAR_WEEK, _after_roster, _sum_weeks, _total_value, _weekly_points,
@@ -312,6 +312,12 @@ def build_trade_suggestions() -> None:
             "AND sleeper_points IS NOT NULL",
             [season, _scoring_basis(league), week, LAST_WEEK],
         ).drop_duplicates(["player_id", "week"])
+        # The calculator drops a reported Out/IR player's as-of week; the scan must score the same.
+        injuries = q(
+            "SELECT player_id, injury_status, reported FROM player_injury_status "
+            "WHERE league_key = ? AND season = ? AND week = ?", [league_key, season, week],
+        )
+        projections = scoring_projections(projections, injuries, week)
         trade_values = q(
             "SELECT player_id, trade_value FROM trade_value WHERE league_key = ? AND season = ?",
             [league_key, season],

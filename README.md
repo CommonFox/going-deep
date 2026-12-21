@@ -457,12 +457,17 @@ network access of their own.
   week, QB/RB/WR/TE) with Sleeper's projected passing, rushing and receiving line and the team's implied
   total, for the Stat Projections page. The line comes from `sleeper_projection_stats`, which
   `sleeper.load_projections` also rebuilds from the archived snapshots (no new fetch) beside the
-  unchanged `sleeper_projections`. A stat Sleeper omits for a player is null, not 0.
+  unchanged `sleeper_projections`. A stat Sleeper omits for a player is null, not 0. `is_bye` is true
+  only in the week `draft_board.bye_week` gives the player's team; a schedule miss is not a bye.
 - `src/gold/weekly_player_context.py` — builds `weekly_player_context` (#124): one row per (league,
   season, week, player), joining `weekly_projections`, `game_environment`, `defense_vs_position`,
   `player_role_trend` and `weekly_outcome_rates` flat and unblended — every column keeps its source
   table's name, prefixed (`game_`/`dvp_`/`role_`/`outcome_`), and nothing here is weighted or scored,
   so #114 can promote an input later as a change to a consumer rather than a rebuild of this table.
+  It also carries `injury_status` (from `player_injury_status`) and `game_is_bye`, ranks every player on
+  Sleeper's number, else ESPN's, in `weekly_position_rank` (Weekly Rankings), keeps a separate
+  `lineup_position_rank` that follows the kicker model for the Lineup page, and leaves out the kickers,
+  defenses and punters a league starts no slot for.
 - `src/gold/streamer_projections.py` — builds `streamer_projections` for the Streamers page: one row
   per (league, season, as-of week, kicker/defense/punter, target week) from the as-of week through
   week 17. Carries Sleeper's weekly number (the bucket closest to the league's scoring, picked by
@@ -511,7 +516,9 @@ network access of their own.
   which is itself a superset of a dedicated slot, the same proof `draft_strategy.py` already made.
 - `src/gold/trade_eval.py` — not a table: `evaluate_trade` (trade-tool epic #113) scores a proposed
   trade for both teams with `fill_lineup` in every remaining week, reporting regular-season (through
-  14) and playoff (15 to 17) lineup-point changes separately plus the roster `trade_value` change.
+  14) and playoff (15 to 17) lineup-point changes separately plus the roster `trade_value` change. Each
+  side also lists `unprojected` players: ones nobody projected for a week (not a bye, not a confirmed
+  Out or IR week) where the lineup has an open slot they could fill, so a short total says so.
   `frontend/src/lib/tradeEval.ts` and `lineupFill.ts` are its line-for-line TypeScript twin, both held
   to `tests/fixtures/trade_eval_cases.json`.
 - `src/gold/optimal_lineup.py` — builds `optimal_lineup` and `optimal_lineup_bench` (#89): combines
@@ -527,6 +534,10 @@ network access of their own.
   only a count of starters with no projection, and no win probability or verdict is computed. Sleeper's
   states come from its archived official `winners_bracket` (`sleeper_winners_bracket`), never from
   standings.
+- `src/gold/injury_status.py` — builds `player_injury_status`: one injury label (Out, IR, PUP,
+  Suspended, Doubtful, Questionable) per (league, season, week, player), from Sleeper's and ESPN's own
+  statuses with the nflverse weekly report as fallback, plus its source. The waiver, weekly-context,
+  lineup and trade tables carry it so a blank number can say why.
 - `src/gold/waiver_rankings.py` — builds `waiver_rankings` (#83): one row per (league, week,
   available player) carrying both this week's points and rest-of-season points, kept visibly distinct
   rather than blended into one waiver score, so "who helps me this week" and "who helps me the rest of
@@ -538,7 +549,8 @@ network access of their own.
 - `src/gold/drop_candidates.py` — builds `drop_candidates` (#171): the other half of an add/drop,
   one row per (league, rostered player) floored against the same `draft_board` replacement level
   `waiver_rankings` uses, with `player_role_trend`'s role deltas and the current week's
-  `injuries.report_status` riding along unblended rather than folded into the ranking.
+  `injury_status` (from `player_injury_status`) riding along unblended rather than folded into the
+  ranking.
 - `src/gold/league_rosters.py` — builds `league_rosters` and `team_positional_strength` (under
   the trade-tool epic #113): every team's roster in both leagues (team name, `is_mine`, the same
   `player_id` crosswalk `drop_candidates` uses, Sleeper's `DEF` as `DST`, active or reserve), and
@@ -546,7 +558,9 @@ network access of their own.
   over `weekly_projections`, ranked within its league. Shown, never weighted. Both take an as-of
   week override (`GOING_DEEP_AS_OF_WEEK` or `--as-of-week`) for checking in the offseason. The
   export also writes `trade_inputs` per (league, season, week): every rostered skill player's and
-  free agent's weekly projection for each remaining week, plus roster limits and trade deadline.
+  free agent's weekly projection for each remaining week (a confirmed Out or IR status scores the
+  current week as 0), their injury label, the weeks nobody projected, plus roster limits and trade
+  deadline.
 - `src/gold/trade_suggestions.py` — builds `trade_suggestions` (trade finder, #113): for my team
   against each opponent, every 1-for-1, 2-for-1, 1-for-2 and 2-for-2 package of active skill
   players is scored with `trade_eval`'s lineup fill over every remaining week (as-of week from

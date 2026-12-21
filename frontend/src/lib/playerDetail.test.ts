@@ -104,6 +104,8 @@ import {
   defaultSelectedStarterId,
   starterPairing,
   weeklyRankTier,
+  lineupRankTier,
+  withLineupRank,
 } from './playerDetail'
 import type { OptimalLineupRow, WeeklyPlayerContextRow } from './fixtures'
 
@@ -581,5 +583,33 @@ describe('defaultSelectedBenchId', () => {
 
   it('returns null for an empty bench list', () => {
     expect(defaultSelectedBenchId([], [CLOSE_CALL_STARTER])).toBeNull()
+  })
+})
+
+// The Lineup page's tables and open panels read one rank: the kicker model's (`lineup_position_*`),
+// while Weekly Rankings keeps the vendor order. An export from before those columns keeps the old
+// rank; an explicit null is a kicker the model skipped.
+describe('Lineup rank', () => {
+  const KICKER: WeeklyPlayerContextRow = {
+    ...FULL_ROW, position: 'K',
+    weekly_position_rank: 2, weekly_position_tier: 1, lineup_position_rank: 1, lineup_position_tier: 1,
+  }
+
+  const rankField = (row: WeeklyPlayerContextRow) =>
+    allFields(buildDetailSections(row)).find((f) => f.label === 'Position rank / tier')?.value
+
+  it('shows the model rank in the table and in the panel, and the vendor rank on Weekly Rankings', () => {
+    expect(lineupRankTier(KICKER)).toBe('K1 · tier 1')
+    expect(rankField(withLineupRank(KICKER))).toBe('K1 · tier 1')
+    expect(weeklyRankTier(KICKER)).toBe('K2 · tier 1')
+  })
+
+  it('keeps the old rank for an export without the new columns, but not for an explicit null', () => {
+    const legacy = { ...KICKER, lineup_position_rank: undefined, lineup_position_tier: undefined }
+    expect(lineupRankTier(legacy)).toBe('K2 · tier 1')
+    expect(rankField(withLineupRank(legacy))).toBe('K2 · tier 1')
+    const skipped = { ...KICKER, lineup_position_rank: null, lineup_position_tier: null }
+    expect(lineupRankTier(skipped)).toBe('—')
+    expect(rankField(withLineupRank(skipped))).toBe('—')
   })
 })

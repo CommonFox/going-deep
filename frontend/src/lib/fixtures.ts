@@ -21,6 +21,8 @@ export interface OptimalLineupRow {
   // 'vegas_model' for a kicker or punter ranked by the in-house model, 'sleeper' otherwise; null on
   // a starter with no projection at all.
   projection_source?: string | null
+  injury_status?: string | null
+  injury_status_source?: string | null
 }
 
 export interface WaiverRankingRow {
@@ -39,6 +41,8 @@ export interface WaiverRankingRow {
   ros_points: number | null
   replacement_level_points: number | null
   starters_at_position: number | null
+  injury_status?: string | null
+  injury_status_source?: string | null
 }
 
 // Mirrors `waiver_bid_history` (src/gold/waiver_bid_history.py), Sleeper only. Every figure is
@@ -121,6 +125,11 @@ export interface WeeklyPlayerContextRow {
   outcome_position_floor_threshold: number | null
   weekly_position_rank: number | null
   weekly_position_tier: number | null
+  lineup_position_rank?: number | null
+  lineup_position_tier?: number | null
+  injury_status?: string | null
+  injury_status_source?: string | null
+  game_is_bye?: boolean | null
 }
 
 // Mirrors `viewing_guide`/`viewing_guide_starters` (src/gold/viewing_guide.py) — exported by
@@ -334,6 +343,8 @@ export const weeklyPlayerContextFixture: WeeklyPlayerContextRow[] = [
     outcome_position_floor_threshold: 13.0,
     weekly_position_rank: 3,
     weekly_position_tier: 1,
+    lineup_position_rank: 3,
+    lineup_position_tier: 1,
   },
   {
     league_key: 'sleeper',
@@ -391,6 +402,8 @@ export const weeklyPlayerContextFixture: WeeklyPlayerContextRow[] = [
     outcome_position_floor_threshold: 5.0,
     weekly_position_rank: 22,
     weekly_position_tier: 2,
+    lineup_position_rank: 22,
+    lineup_position_tier: 2,
   },
 ]
 

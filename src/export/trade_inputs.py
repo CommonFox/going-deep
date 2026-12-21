@@ -23,6 +23,8 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
+from src.gold.injury_status import UNAVAILABLE
+
 LAST_WEEK = 17
 _SKILL_POSITIONS = ("QB", "RB", "WR", "TE")
 _ESPN_IR_SLOT = 21
@@ -61,33 +63,108 @@ def espn_limits(league: pd.Series) -> dict:
     }
 
 
+def player_bye_weeks(weekly_teams: pd.DataFrame, team_byes: dict[str, int]) -> dict[str, set[int]]:
+    """player_id -> the weeks his team has no game, from the team he is on each week.
+
+    `weekly_teams` is `(player_id, week, team)` from `weekly_projections`, `team_byes` the validated
+    bye week of each team. A team's bye week counts for a player only when his team that week is
+    established: a row that week, else the nearest rows either side agreeing on one team (or one
+    side alone). Rows either side that name different teams leave the week unknown, since he may
+    already have moved, so no bye is given and the missing projection stays flagged. A player with no
+    team or a team without a validated bye has none."""
+    byes: dict[str, set[int]] = {}
+    bye_weeks = sorted(set(team_byes.values()))
+    rows = weekly_teams.dropna(subset=["team"]).sort_values("week")
+    for player_id, group in rows.groupby("player_id"):
+        weeks = group["week"].tolist()
+        teams = group["team"].tolist()
+        for bye in bye_weeks:
+            exact = [t for w, t in zip(weeks, teams) if w == bye]
+            before = [t for w, t in zip(weeks, teams) if w < bye][-1:]
+            after = [t for w, t in zip(weeks, teams) if w > bye][:1]
+            known = set(exact) if exact else set(before + after)
+            if len(known) == 1 and team_byes.get(next(iter(known))) == bye:
+                byes.setdefault(player_id, set()).add(bye)
+    return byes
+
+
+def reported_unavailable(injuries: pd.DataFrame | None) -> set:
+    """player_ids whose Out/IR-type status is a report for the as-of week itself, not a label
+    carried forward from an earlier week (`reported` false)."""
+    if injuries is None or injuries.empty:
+        return set()
+    reported = injuries["reported"] if "reported" in injuries else True
+    mask = injuries["injury_status"].isin(UNAVAILABLE) & reported
+    return set(injuries.loc[mask, "player_id"])
+
+
+def scoring_projections(
+    projections: pd.DataFrame, injuries: pd.DataFrame | None, week: int,
+) -> pd.DataFrame:
+    """`projections` (`player_id`, `week`, `points`) less the as-of week's number for each player
+    reported Out/IR that week: he does not start, so the calculator and the suggestions scan score
+    the same package from the same numbers."""
+    out = reported_unavailable(injuries)
+    return projections[~(projections["player_id"].isin(out) & (projections["week"] == week))]
+
+
 def trade_inputs_payload(
     league_key: str, season: int, week: int, rostered: pd.DataFrame, free_agents: pd.DataFrame,
     projections: pd.DataFrame, limits: dict, injuries: pd.DataFrame | None = None,
+    bye_weeks: dict[str, set[int]] | None = None,
 ) -> dict:
     """The file for one (league, season, week).
 
     `rostered`: `team_id`, `platform_player_id`, `player_id`, `player_name`, `position`, `status`
     for the league's `league_rosters` rows. `free_agents`: `player_id`, `player_name`, `position`
     from `waiver_rankings`. `projections`: `(player_id, week, points)` in the league's scoring.
-    `injuries`: `(player_id, report_status)`, one row per player, from the current week's
-    `injuries` report; a player with no row, or no `player_id`, carries a null `injury_status`.
+    `injuries`: `(player_id, injury_status, injury_status_source, reported)`, one row per player, from
+    `player_injury_status`; a player with no row, or no `player_id`, carries null for both.
+    `bye_weeks`: player_id -> weeks his team has no game.
+
+    An Out/IR-type status (`UNAVAILABLE`) reported for the first week removes that week's number (he
+    does not start, so scores nothing and takes no slot); a label only carried forward (`reported`
+    false) is a badge and changes no number; later weeks are unknown. Each player's `unprojected_weeks` are the remaining weeks with
+    no projection that are not a bye: a number nobody published, which the trade evaluator flags
+    (where a starting slot is open) instead of scoring as 0.
     """
-    status_by = {} if injuries is None else dict(zip(injuries["player_id"], injuries["report_status"]))
+    byes = bye_weeks or {}
+    status_by, source_by = {}, {}
+    if injuries is not None:
+        status_by = dict(zip(injuries["player_id"], injuries["injury_status"]))
+        source_by = dict(zip(injuries["player_id"], injuries["injury_status_source"]))
     weeks = list(range(week, LAST_WEEK + 1))
+    # The one filter Suggested Trades also scores from: a reported Out/IR player's first week has
+    # no number, so the calculator cannot disagree with the scan about the same package.
     points_by = {
         (row.player_id, int(row.week)): float(row.points)
-        for row in projections.itertuples() if pd.notna(row.points)
+        for row in scoring_projections(projections, injuries, week).itertuples()
+        if pd.notna(row.points)
     }
 
     def injury(player_id):
         status = status_by.get(player_id)
         return None if status is None or pd.isna(status) else status
 
+    def source(player_id):
+        return None if injury(player_id) is None else source_by.get(player_id)
+
+    out = reported_unavailable(injuries)  # only to explain a missing first week, never to score
+
+    def unavailable(player_id) -> bool:
+        return player_id is not None and player_id in out
+
     def points(player_id) -> list:
         if player_id is None or pd.isna(player_id):
             return [None] * len(weeks)
         return [points_by.get((player_id, w)) for w in weeks]
+
+    def unprojected(player_id, projected: list) -> list[int]:
+        skip = byes.get(player_id, set()) if player_id is not None else set()
+        confirmed_out = {weeks[0]} if unavailable(player_id) else set()
+        return [
+            w for w, p in zip(weeks, projected) if p is None and w not in skip | confirmed_out
+        ]
 
     players = []
     for row in rostered[rostered["position"].isin(_SKILL_POSITIONS)].itertuples():
@@ -96,7 +173,8 @@ def trade_inputs_payload(
             "player_id": player_id, "platform_player_id": row.platform_player_id,
             "player_name": row.player_name, "position": row.position,
             "team_id": int(row.team_id), "status": row.status, "points": points(player_id),
-            "injury_status": injury(player_id),
+            "injury_status": injury(player_id), "injury_status_source": source(player_id),
+            "unprojected_weeks": unprojected(player_id, points(player_id)),
         })
     for row in free_agents[free_agents["player_id"].notna()].itertuples():
         players.append({
@@ -104,6 +182,8 @@ def trade_inputs_payload(
             "player_name": row.player_name, "position": row.position,
             "team_id": None, "status": "free_agent", "points": points(row.player_id),
             "injury_status": injury(row.player_id),
+            "injury_status_source": source(row.player_id),
+            "unprojected_weeks": unprojected(row.player_id, points(row.player_id)),
         })
     players.sort(key=lambda p: (p["team_id"] is None, p["team_id"] or 0, p["player_name"] or ""))
 

@@ -30,7 +30,7 @@ from src.export.current_week import resolve_current_week
 from src.export.manifest import build_manifest
 from src.export.shape import partition_by_key, to_json_rows
 from src.export.trade_inputs import (
-    check_budget, espn_limits, sleeper_limits, trade_inputs_payload,
+    check_budget, espn_limits, player_bye_weeks, sleeper_limits, trade_inputs_payload,
 )
 from src.export.trade_suggestions import render, trade_suggestions_payload
 from src.gold.draft_board import _scoring_basis
@@ -95,6 +95,26 @@ def _write_json(path: Path, payload) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True))
 
 
+def _bye_weeks(season: int) -> dict[str, set[int]]:
+    """player_id -> the weeks his team has no game: `draft_board.bye_week` is the validated bye of
+    each team (read from a complete schedule, one per team), and a player is given the bye of the
+    team `weekly_projections` says he is on that week, so a mid-season mover is not given his old
+    team's bye. A player with no team or no bye week has none."""
+    team_byes = q(
+        "SELECT team, ANY_VALUE(bye_week) AS bye_week FROM draft_board "
+        "WHERE season = ? AND team IS NOT NULL AND bye_week IS NOT NULL GROUP BY team",
+        [season],
+    )
+    weekly = q(
+        "SELECT DISTINCT player_id, week, team FROM weekly_projections "
+        "WHERE season = ? AND team IS NOT NULL",
+        [season],
+    )
+    return player_bye_weeks(
+        weekly, {row.team: int(row.bye_week) for row in team_byes.itertuples()}
+    )
+
+
 def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
     """One `trade_inputs` payload per (league, season, week) that `league_rosters` carries.
 
@@ -125,14 +145,13 @@ def _trade_inputs_files() -> list[tuple[Path, str, dict]]:
                 "WHERE league_key = ?", [league_key],
             )
             injuries = q(
-                "SELECT gsis_id AS player_id, report_status FROM injuries "
-                "WHERE CAST(season AS BIGINT) = ? AND CAST(week AS BIGINT) = ? "
-                "QUALIFY ROW_NUMBER() OVER (PARTITION BY gsis_id ORDER BY date_modified DESC) = 1",
-                [int(season), int(week)],
+                "SELECT player_id, injury_status, injury_status_source, reported FROM player_injury_status "
+                "WHERE league_key = ? AND season = ? AND week = ?",
+                [league_key, int(season), int(week)],
             )
             payload = trade_inputs_payload(
                 league_key, int(season), int(week), group, free_agents, projections,
-                limits_of[league_key](), injuries,
+                limits_of[league_key](), injuries, _bye_weeks(int(season)),
             )
             path = EXPORT_PATH / "trade_inputs" / league_key / f"{int(season)}-{int(week)}.json"
             files.append((path, league_key, payload))

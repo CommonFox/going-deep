@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateTrade } from './tradeEval'
 import {
-  afterRoster, barFraction, buildTradeInput, canAddFreeAgent, deadlineLine, dropChoices, lineupRows,
+  afterRoster, barFraction, unprojectedNote, buildTradeInput, canAddFreeAgent, deadlineLine, dropChoices, lineupRows,
   parseTrade, playerLine, rankTint, roleTrendText, signed, slotsFromLineup, strengthChips, teamsOf,
   tradeSearch, weeklyChanges,
   type LeagueRosterRow, type TradeInputsFile, type TradePlayerRow,
@@ -190,6 +190,46 @@ describe('the evaluator input the page builds', () => {
     expect(result.me.dropped).toEqual([])
   })
 
+  // Lineup QB, RB, WR, FLEX. `unprojected_weeks` is what the export leaves for a week nobody
+  // projected that is neither a bye nor a confirmed Out/IR week; a bye or Out player carries none.
+  const withWr2 = (points: (number | null)[], unprojected_weeks?: number[]): TradeInputsFile => ({
+    ...file,
+    players: file.players.map((p) => (p.player_id === 'b_wr2' ? { ...p, points, unprojected_weeks } : p)),
+  })
+
+  it('flags a received starter nobody projected for a week, and scores the open slot as empty', () => {
+    const flagged = withWr2([11, null], [15])
+    const input = buildTradeInput({ ...base, file: flagged, mine: 1, other: 2, give: ['a_rb2'], get: ['b_wr2'] })
+    const result = evaluateTrade(input)
+    // Mine in week 15: QB 20 + RB 15 + WR 12, FLEX open (b_wr2 missing) = 47, down from 57.
+    expect(result.me.before[15]).toBe(57)
+    expect(result.me.after[15]).toBe(47)
+    expect(result.me.unprojected).toEqual([{ player_id: 'b_wr2', weeks: [15] }])
+    // Rivals' own FLEX was b_wr2's, so their before total was short him too: 18 + 14 + 20 = 52.
+    expect(result.them.before[15]).toBe(52)
+    expect(result.them.unprojected).toEqual([{ player_id: 'b_wr2', weeks: [15] }])
+  })
+
+  it('does not flag a missing bench player behind a full lineup', () => {
+    const bench = player('a_bn', 'WR', 1, [3, null], { unprojected_weeks: [15] })
+    const input = buildTradeInput({
+      ...base, file: { ...withWr2([11, 11]), limits: { ...file.limits, active_slots: 6 }, players: [...withWr2([11, 11]).players, bench] },
+      mine: 1, other: 2, give: ['a_rb2'], get: ['b_wr2'],
+    })
+    const result = evaluateTrade(input)
+    expect(input.teams.me.roster).toContain('a_bn')
+    expect(result.me.after[15]).toBe(58) // 20 + 15 + 12 + 11, every slot filled
+    expect(result.me.unprojected).toEqual([])
+  })
+
+  it('does not flag a starter missing for a scheduled bye', () => {
+    const input = buildTradeInput({ ...base, file: withWr2([11, null]), mine: 1, other: 2, give: ['a_rb2'], get: ['b_wr2'] })
+    const result = evaluateTrade(input)
+    expect(result.me.after[15]).toBe(47)
+    expect(result.me.unprojected).toEqual([])
+    expect(result.them.unprojected).toEqual([])
+  })
+
   it('leaves reserve players and players with no id out of the rosters', () => {
     const input = buildTradeInput({ ...base, mine: 1, other: 2, give: ['a_rb1'], get: ['b_wr1'] })
     expect(input.teams.me.roster.sort()).toEqual(['a_qb', 'a_rb1', 'a_rb2', 'a_wr1'])
@@ -313,5 +353,19 @@ describe('a player’s line in a panel', () => {
     expect(playerLine(file.players[0], undefined, undefined)).toMatchObject({
       team: null, rosPoints: '—', tradeValue: '—', injury: null,
     })
+  })
+})
+
+
+describe('the unprojected note', () => {
+  const name = (id: string) => id.toUpperCase()
+
+  it('is null when every player has a projection', () => {
+    expect(unprojectedNote([], name)).toBeNull()
+  })
+
+  it('names each player with the weeks nobody projected, saying the totals leave them out', () => {
+    expect(unprojectedNote([{ player_id: 'a', weeks: [15] }, { player_id: 'b', weeks: [15, 16, 17] }], name))
+      .toBe('Not projected, so missing from these totals (not counted as 0): A (week 15), B (weeks 15, 16, 17)')
   })
 })

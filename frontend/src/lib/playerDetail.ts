@@ -85,13 +85,39 @@ function gamescriptLean(value: string | null | undefined): DetailField {
   return { label, value: GAMESCRIPT_LABELS[value] ?? value }
 }
 
-// #163: the same formatter backs the Lineup table's rank/tier column (lineupColumns.tsx) and this
-// panel's own field below, so the two can never disagree on one player/week. `weekly_position_rank`
-// is nulled by weekly_player_context.py itself for a player with no projection that week — "last
-// place, arbitrarily" isn't a fact worth reporting, so that reads as unknown rather than "rank 0".
+// #163: the Weekly Rankings table and the detail panel read `weekly_position_rank`/`_tier` through
+// this one formatter, so they cannot disagree on one player/week. The Lineup page reads the model's
+// rank instead: its route rewrites each row with `withLineupRank` (below) before both its tables
+// and its panels see it. `weekly_position_rank` is nulled by weekly_player_context.py itself for a
+// player with no projection that week — "last place, arbitrarily" isn't a fact worth reporting, so
+// that reads as unknown rather than "rank 0".
 export function weeklyRankTier(row: WeeklyPlayerContextRow | undefined): string {
   if (row?.weekly_position_rank == null || row?.weekly_position_tier == null) return UNKNOWN
   return `${row.position}${row.weekly_position_rank} · tier ${row.weekly_position_tier}`
+}
+
+// The Lineup page ranks a kicker on the in-house model, which Weekly Rankings does not use, so it
+// reads its own pair of columns (weekly_player_context.py: `lineup_position_*`). An export built
+// before those columns existed lacks them (undefined) and keeps the old rank; an explicit null is a
+// kicker the model skipped and stays unknown.
+export function lineupRankOf(row: WeeklyPlayerContextRow | undefined): { rank: number | null; tier: number | null } {
+  if (row?.lineup_position_rank === undefined) {
+    return { rank: row?.weekly_position_rank ?? null, tier: row?.weekly_position_tier ?? null }
+  }
+  return { rank: row.lineup_position_rank, tier: row.lineup_position_tier ?? null }
+}
+
+/** `row` with the Lineup rank in the rank fields, so the Lineup tables and every open detail panel
+ * read one rank. */
+export function withLineupRank(row: WeeklyPlayerContextRow): WeeklyPlayerContextRow {
+  const { rank, tier } = lineupRankOf(row)
+  return { ...row, weekly_position_rank: rank, weekly_position_tier: tier }
+}
+
+export function lineupRankTier(row: WeeklyPlayerContextRow | undefined): string {
+  const { rank, tier } = lineupRankOf(row)
+  if (row == null || rank == null || tier == null) return UNKNOWN
+  return `${row.position}${rank} · tier ${tier}`
 }
 
 function rankTierField(row: WeeklyPlayerContextRow | undefined): DetailField {

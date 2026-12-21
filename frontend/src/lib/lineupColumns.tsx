@@ -4,13 +4,17 @@
 
 import type { Column } from '../components/DataTable/DataTable'
 import type { OptimalLineupRow, WeeklyPlayerContextRow } from './fixtures'
-import { weeklyRankTier } from './playerDetail'
+import { lineupRankTier } from './playerDetail'
+import { StatusBadge } from '../components/StatusBadge/StatusBadge'
+import { NOT_PROJECTED, projectionText } from './injuryStatus'
 
 export interface BenchRow {
   player_id: string | null
   player_name: string
   position: string
   projected_points: number | null
+  injury_status?: string | null
+  injury_status_source?: string | null
 }
 
 // #163: the row shape `Lineup.tsx` actually hands the table — the exported `optimal_lineup`/
@@ -27,14 +31,26 @@ export const starterColumns: Column<StarterDisplayRow>[] = [
     key: 'player',
     header: 'Player',
     render: (r) =>
-      r.player_id ? r.player_name : <span className="unknown">not enough eligible players</span>,
+      r.player_id ? (
+        <>
+          {r.player_name}
+          <StatusBadge status={r.injury_status} source={r.injury_status_source} />
+        </>
+      ) : (
+        <span className="unknown">not enough eligible players</span>
+      ),
   },
   {
     key: 'projected',
     header: 'Projected',
-    render: (r) => (r.projected_points != null ? `${r.projected_points.toFixed(2)} pts` : '—'),
+    render: (r) =>
+      r.projected_points != null
+        ? `${r.projected_points.toFixed(2)} pts`
+        : r.player_id
+          ? NOT_PROJECTED
+          : '—',
   },
-  { key: 'rankTier', header: 'Rank / tier', render: (r) => weeklyRankTier(r.context) },
+  { key: 'rankTier', header: 'Rank / tier', render: (r) => lineupRankTier(r.context) },
   {
     key: 'closeCall',
     header: 'Close call',
@@ -51,12 +67,22 @@ export const starterColumns: Column<StarterDisplayRow>[] = [
 ]
 
 export const benchColumns: Column<BenchDisplayRow>[] = [
-  { key: 'player', header: 'Player', accessor: (r) => r.player_name },
+  {
+    key: 'player',
+    header: 'Player',
+    accessor: (r) => r.player_name,
+    render: (r) => (
+      <>
+        {r.player_name}
+        <StatusBadge status={r.injury_status} source={r.injury_status_source} />
+      </>
+    ),
+  },
   { key: 'position', header: 'Pos', accessor: (r) => r.position },
   {
     key: 'projected',
     header: 'Projected points',
-    render: (r) => (r.projected_points != null ? r.projected_points.toFixed(2) : '—'),
+    render: (r) => projectionText(r.projected_points),
   },
-  { key: 'rankTier', header: 'Rank / tier', render: (r) => weeklyRankTier(r.context) },
+  { key: 'rankTier', header: 'Rank / tier', render: (r) => lineupRankTier(r.context) },
 ]

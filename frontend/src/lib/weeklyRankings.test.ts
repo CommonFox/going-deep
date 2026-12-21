@@ -47,6 +47,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { weeklyPlayerContextFixture } from './fixtures'
 import {
   FLEX_POSITIONS,
   buildGames,
@@ -54,6 +55,7 @@ import {
   overallRanks,
   projectionFor,
   rankingsCsv,
+  availablePositionChips,
   rosterTag,
   searchPlayers,
   toggleCompare,
@@ -359,9 +361,9 @@ describe('rankingsCsv', () => {
     const tags = new Map<string, RosterTag | null>([['a', 'mine'], ['b', null]])
     const csv = rankingsCsv(rows, new Map([['a', 1]]), tags)
     expect(csv.split('\n')).toEqual([
-      'Rank,Player,Team,Pos,Opp,Defense vs. position,Sleeper,ESPN,FantasyPros,Pos rank / tier,Roster',
-      '1,Amon-Ra St. Brown,DET,WR,CHI,12,15.25,,WR3,WR3 · tier 1,Mine',
-      ',"Odd, ""Name""",KC,TE,DEN,,,,,,',
+      'Rank,Player,Team,Pos,Status,Opp,Defense vs. position,Sleeper,ESPN,FantasyPros,Pos rank / tier,Roster',
+      '1,Amon-Ra St. Brown,DET,WR,,CHI,12,15.25,,WR3,WR3 · tier 1,Mine',
+      ',"Odd, ""Name""",KC,TE,,DEN,,,,,,',
     ])
   })
 })
@@ -410,5 +412,32 @@ describe('buildCompareSections', () => {
     )
     expect(buildCompareSections(a, [a])).toEqual(plain)
     expect(buildCompareSections(a, [a]).map((s) => s.title)).not.toContain('Matchup & environment')
+  })
+})
+
+
+describe('missing reasons', () => {
+  const rows = weeklyPlayerContextFixture
+
+  it('availablePositionChips hides a position the league has no rows for, keeping ALL and FLEX', () => {
+    const chips = availablePositionChips(rows.filter((row) => row.position !== 'P'))
+    expect(chips).not.toContain('P')
+    expect(chips).toContain('ALL')
+    expect(chips).toContain('FLEX')
+    const punter = { ...rows[0], position: 'P' }
+    expect(availablePositionChips([...rows, punter])).toContain('P')
+  })
+
+  it('rankingsCsv keeps the projection numeric and puts the status in its own column', () => {
+    const injured = { ...rows[0], sleeper_points: null, espn_points: null, injury_status: 'IR' }
+    const ranks = new Map<string, number>()
+    const [header, line] = rankingsCsv([injured], ranks, new Map()).split('\n')
+    const columns = header.split(',')
+    const cells = line.split(',')
+    expect(columns).toContain('Status')
+    expect(cells[columns.indexOf('Status')]).toBe('IR')
+    expect(cells[columns.indexOf('Sleeper')]).toBe('')
+    expect(cells[columns.indexOf('ESPN')]).toBe('')
+    expect(line).not.toContain('Not projected')
   })
 })

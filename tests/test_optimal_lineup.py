@@ -351,3 +351,46 @@ def test_kicker_the_model_skips_does_not_fall_back_to_sleepers_number():
         specialists(("stevens", 15, "K", 8.4)),
     )
     assert out["player_id"].tolist() == ["stevens"]
+
+
+# The lineup and bench rows carry the player's injury label for that league and week (the captain:
+# a status badge on Lineup, and a warning for an Out or IR starter), null for an empty slot or a
+# player nobody reports on.
+def test_rows_carry_the_injury_label_for_their_league_and_week():
+    import pandas as pd
+
+    from src.gold.optimal_lineup import attach_injury_status
+
+    rows = pd.DataFrame({
+        "league_key": ["sleeper", "sleeper", "espn", "sleeper"],
+        "week": [15, 15, 15, 16],
+        "player_id": ["00-A", None, "00-A", "00-A"],
+    })
+    status = pd.DataFrame({
+        "league_key": ["sleeper"], "season": [2026], "week": [15], "player_id": ["00-A"],
+        "injury_status": ["IR"], "injury_status_source": ["sleeper"],
+    })
+
+    out = attach_injury_status(rows.assign(season=2026), status)
+
+    assert out["injury_status"].fillna("none").tolist() == ["IR", "none", "none", "none"]
+    assert out["injury_status_source"].fillna("none").tolist() == ["sleeper", "none", "none", "none"]
+
+
+# A missing-projection bench row keeps a blank `player_id` but its injury label still joins through
+# the resolved id, so an IR player with no projection shows why.
+def test_a_missing_projection_bench_row_still_carries_the_injury_label():
+    from src.gold.optimal_lineup import attach_injury_status
+
+    bench = bench_rows(
+        [], {}, missing({"player_id": "rb9", "player_name": "Hurt Back", "position": "RB"}), {},
+    ).assign(league_key="sleeper", season=2026, week=15)
+    status = pd.DataFrame({
+        "league_key": ["sleeper"], "season": [2026], "week": [15], "player_id": ["rb9"],
+        "injury_status": ["IR"], "injury_status_source": ["sleeper"],
+    })
+
+    row = attach_injury_status(bench, status, "status_player_id").iloc[0]
+
+    assert row["player_id"] is None
+    assert (row["injury_status"], row["injury_status_source"]) == ("IR", "sleeper")

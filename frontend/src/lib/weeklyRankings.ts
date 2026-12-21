@@ -12,6 +12,13 @@ import { csvCell } from './csv'
 import { rankByScore } from './rankingShared'
 
 export const POSITION_CHIPS = ['ALL', 'QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DST', 'P'] as const
+/** The position chips worth showing: ALL and FLEX always, a position only when the league's rows
+ * carry one — a position the league does not start is not in its export at all. */
+export function availablePositionChips(rows: WeeklyPlayerContextRow[]): string[] {
+  const present = new Set(rows.map((row) => row.position))
+  return POSITION_CHIPS.filter((chip) => chip === 'ALL' || chip === 'FLEX' || present.has(chip))
+}
+
 export const FLEX_POSITIONS: readonly string[] = ['RB', 'WR', 'TE']
 export const MAX_COMPARE = 4
 
@@ -182,14 +189,14 @@ export function rankingsCsv(
   tags: Map<string, RosterTag | null>,
 ): string {
   const header = [
-    'Rank', 'Player', 'Team', 'Pos', 'Opp', 'Defense vs. position', 'Sleeper', 'ESPN', 'FantasyPros',
+    'Rank', 'Player', 'Team', 'Pos', 'Status', 'Opp', 'Defense vs. position', 'Sleeper', 'ESPN', 'FantasyPros',
     'Pos rank / tier', 'Roster',
   ]
   const lines = rows.map((row) => {
     const rankTier = weeklyRankTier(row)
     const tag = tags.get(row.player_id)
     return [
-      ranks.get(row.player_id), row.player_name, row.team, row.position, row.game_opponent,
+      ranks.get(row.player_id), row.player_name, row.team, row.position, row.injury_status, row.game_opponent,
       row.dvp_rank, row.sleeper_points, row.espn_points, row.fantasypros_pos_rank, rankTier === '—' ? null : rankTier,
       tag ? ROSTER_TAG_LABELS[tag] : null,
     ].map(csvCell).join(',')

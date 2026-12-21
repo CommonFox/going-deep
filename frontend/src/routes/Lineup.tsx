@@ -43,6 +43,7 @@
  * auto-open did; otherwise the first real row is selected so the rail never starts empty. Starters
  * and bench are two independent tables and so carry two independent selections. */
 
+import { MissingPlayers } from '../components/MissingPlayers/MissingPlayers'
 import { useEffect, useState } from 'react'
 import { useLeague } from '../state/LeagueContext'
 import { DataTable } from '../components/DataTable/DataTable'
@@ -50,6 +51,7 @@ import { DetailPanel } from '../components/DetailPanel/DetailPanel'
 import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
+import { lineupWarning } from '../lib/injuryStatus'
 import { getRowKey } from '../lib/rowKey'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchCurrentWeek } from '../lib/currentWeek'
@@ -67,6 +69,7 @@ import {
   defaultSelectedBenchId,
   defaultSelectedStarterId,
   starterPairing,
+  withLineupRank,
 } from '../lib/playerDetail'
 import type { OptimalLineupRow, WeeklyPlayerContextRow } from '../lib/fixtures'
 import styles from './Lineup.module.css'
@@ -101,7 +104,7 @@ type LineupState =
       status: 'ready'
       lineup: OptimalLineupRow[]
       bench: BenchRow[]
-      context: Map<string, WeeklyPlayerContextRow>
+      contextRows: WeeklyPlayerContextRow[]
       season: number
       week: number
     }
@@ -110,20 +113,6 @@ export function Lineup() {
   const { leagueKey } = useLeague()
   const [state, setState] = useState<LineupState>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
-  // Explicit clicks override the close-call/first-row default computed below; null means "no click
-  // yet, use the default". Reset during render (React's own pattern for "a prop changed, adjust
-  // state" — see the `key`-less alternative in the React docs) rather than an effect, so a
-  // selection from one league's roster doesn't render even once against another league's data
-  // before an effect gets a chance to clear it.
-  const [selectedStarterId, setSelectedStarterId] = useState<string | null>(null)
-  const [selectedBenchId, setSelectedBenchId] = useState<string | null>(null)
-  const [selectionLeagueKey, setSelectionLeagueKey] = useState(leagueKey)
-  if (leagueKey !== selectionLeagueKey) {
-    setSelectionLeagueKey(leagueKey)
-    setSelectedStarterId(null)
-    setSelectedBenchId(null)
-  }
-
   useEffect(() => {
     let cancelled = false
 
@@ -144,7 +133,7 @@ export function Lineup() {
               status: 'ready',
               lineup: [],
               bench: [],
-              context: new Map(),
+              contextRows: [],
               season: current.season,
               week: current.week,
             })
@@ -161,9 +150,8 @@ export function Lineup() {
             ? fetchExportFile<WeeklyPlayerContextRow[]>(tableFilePath('weekly_player_context', current))
             : Promise.resolve<WeeklyPlayerContextRow[]>([]),
         ])
-        const context = new Map(contextRows.map((row) => [row.player_id, row]))
         if (!cancelled) {
-          setState({ status: 'ready', lineup, bench, context, season: current.season, week: current.week })
+          setState({ status: 'ready', lineup, bench, contextRows, season: current.season, week: current.week })
         }
       } catch (error) {
         if (!cancelled) {
@@ -183,7 +171,26 @@ export function Lineup() {
     return <ErrorState message={state.message} onRetry={() => setRetryToken((token) => token + 1)} />
   }
 
-  const { lineup, bench, context, season, week } = state
+  return <LineupReady key={leagueKey} {...state} />
+}
+
+/** The loaded Lineup page. Exported for tests: it takes the raw `weekly_player_context` rows and
+ * applies the Lineup rank itself, so the tables and the open panels share one adapter. `key` by
+ * league resets the selection when the league changes. */
+export function LineupReady({
+  lineup, bench, contextRows, season, week,
+}: {
+  lineup: OptimalLineupRow[]
+  bench: BenchRow[]
+  contextRows: WeeklyPlayerContextRow[]
+  season: number
+  week: number
+}) {
+  // Explicit clicks override the close-call/first-row default computed below; null means "no click
+  // yet, use the default".
+  const [selectedStarterId, setSelectedStarterId] = useState<string | null>(null)
+  const [selectedBenchId, setSelectedBenchId] = useState<string | null>(null)
+  const context = new Map(contextRows.map((row) => [row.player_id, withLineupRank(row)]))
 
   if (lineup.length === 0) {
     return (
@@ -231,6 +238,7 @@ export function Lineup() {
 
       <section className={styles.section}>
         <h2>Starters</h2>
+        {lineupWarning(starters) && <p className={styles.warning} role="alert">{lineupWarning(starters)}</p>}
         {starters.some((row) => row.projection_source === 'vegas_model') && (
           <p className={styles.caption}>
             Kicker and punter points come from the betting lines and kickoff temperature, not the
@@ -276,8 +284,8 @@ export function Lineup() {
 
       {missing.length > 0 && (
         <p className={styles.caption}>
-          No projection this week, so left out of consideration entirely:{' '}
-          {missing.map((row) => `${row.player_name} (${row.position})`).join(', ')}
+          Not projected this week, so left out of consideration entirely:{' '}
+          <MissingPlayers rows={missing} />
         </p>
       )}
 
