@@ -67,10 +67,11 @@ def player_bye_weeks(weekly_teams: pd.DataFrame, team_byes: dict[str, int]) -> d
     """player_id -> the weeks his team has no game, from the team he is on each week.
 
     `weekly_teams` is `(player_id, week, team)` from `weekly_projections`, `team_byes` the validated
-    bye week of each team. A team's bye week counts for a player only when it is the team he holds
-    that week: the latest team he has a row for at or before it, else his earliest after it. So a
-    player who moved before his old team's bye does not get that bye, and one with no team or a
-    team without a validated bye has none: his missing weeks stay unknown, never become byes."""
+    bye week of each team. A team's bye week counts for a player only when his team that week is
+    established: a row that week, else the nearest rows either side agreeing on one team (or one
+    side alone). Rows either side that name different teams leave the week unknown, since he may
+    already have moved, so no bye is given and the missing projection stays flagged. A player with no
+    team or a team without a validated bye has none."""
     byes: dict[str, set[int]] = {}
     bye_weeks = sorted(set(team_byes.values()))
     rows = weekly_teams.dropna(subset=["team"]).sort_values("week")
@@ -78,9 +79,11 @@ def player_bye_weeks(weekly_teams: pd.DataFrame, team_byes: dict[str, int]) -> d
         weeks = group["week"].tolist()
         teams = group["team"].tolist()
         for bye in bye_weeks:
-            held = [t for w, t in zip(weeks, teams) if w <= bye]
-            team = held[-1] if held else teams[0]
-            if team_byes.get(team) == bye:
+            exact = [t for w, t in zip(weeks, teams) if w == bye]
+            before = [t for w, t in zip(weeks, teams) if w < bye][-1:]
+            after = [t for w, t in zip(weeks, teams) if w > bye][:1]
+            known = set(exact) if exact else set(before + after)
+            if len(known) == 1 and team_byes.get(next(iter(known))) == bye:
                 byes.setdefault(player_id, set()).add(bye)
     return byes
 

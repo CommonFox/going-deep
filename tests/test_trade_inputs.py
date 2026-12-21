@@ -273,6 +273,34 @@ def test_a_player_who_moves_after_a_bye_keeps_that_bye_and_not_the_new_teams_ear
     assert player_bye_weeks(weekly, TEAM_BYES) == {"00-L": {7}}
 
 
+def test_a_bye_is_not_guessed_across_a_team_change_with_no_row_that_week():
+    weekly = weekly_teams(("00-G", 6, "BUF"), ("00-G", 8, "KC"), ("00-H", 6, "BUF"), ("00-H", 8, "BUF"))
+
+    assert player_bye_weeks(weekly, TEAM_BYES) == {"00-G": {10}, "00-H": {7}}
+
+
+def test_exported_unprojected_weeks_keep_the_warning_where_the_weekly_team_is_unknown():
+    # G has BUF in week 6 and KC in week 8 and nothing in week 7 (BUF's bye): his team that week
+    # is unknown, so week 7 stays unprojected. H is on BUF either side, so week 7 is a confirmed bye.
+    weekly = weekly_teams(("00-G", 6, "BUF"), ("00-G", 8, "KC"), ("00-H", 6, "BUF"), ("00-H", 8, "BUF"))
+    payload = trade_inputs_payload(
+        "sleeper", 2026, 6,
+        rostered(
+            (1, "100", "00-G", "G Back", "RB", "active"),
+            (1, "200", "00-H", "H Back", "RB", "active"),
+        ),
+        free(),
+        pd.DataFrame(
+            [("00-G", 6, 5.0), ("00-G", 8, 5.0), ("00-H", 6, 5.0), ("00-H", 8, 5.0)],
+            columns=["player_id", "week", "points"],
+        ),
+        LIMITS, None, bye_weeks=player_bye_weeks(weekly, TEAM_BYES),
+    )
+
+    by_name = {p["player_name"]: p["unprojected_weeks"] for p in payload["players"]}
+    assert 7 in by_name["G Back"] and 7 not in by_name["H Back"]
+
+
 def test_a_player_with_no_team_or_an_unknown_team_has_no_bye():
     weekly = weekly_teams(("00-N", 3, None), ("00-U", 3, "XXX"))
 
