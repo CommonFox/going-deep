@@ -282,3 +282,13 @@ def test_bye_has_no_defense_context_row():
     out = _scheduled_defense_context(games, schedule, 'sleeper')
     assert ((out.week == 2) & (out.defense_team == 'CLE')).any()
     assert not ((out.week == 2) & (out.defense_team == 'BAL')).any()
+
+
+def test_relocated_defense_history_matches_scheduled_alias():
+    from src.gold.defense_vs_position import _scheduled_defense_context
+    games = _by_game([(2015, 1, 'LA', 'WR', 22.0)])
+    schedule = pd.DataFrame([(2015, 1, 'STL'), (2015, 2, 'STL')],
+                            columns=['season', 'week', 'defense_team'])
+    out = _scheduled_defense_context(games, schedule, 'sleeper')
+    row = out[(out.week == 2) & (out.position == 'WR')].iloc[0]
+    assert row['points_allowed_per_game_season_to_date'] == 22.0

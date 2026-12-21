@@ -1,5 +1,5 @@
 """`game_environment` (#118): implied totals, gamescript lean, and kickoff conditions derived from
-`schedules` alone.
+`schedules` and matching kickoff forecasts.
 
 The one real risk here is `spread_line`'s sign convention: nflverse states it home-relative but not
 which sign favours the home team, and getting it backwards produces numbers that look entirely
@@ -18,9 +18,9 @@ from src.gold.game_environment import _build_sql
 
 def _con_with_schedules(*rows: dict, forecasts=()) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
-    con.execute("CREATE TABLE weather_forecasts (game_id VARCHAR, temp DOUBLE, wind DOUBLE)")
+    con.execute("CREATE TABLE weather_forecasts (game_id VARCHAR, kickoff VARCHAR, temp DOUBLE, wind DOUBLE)")
     for forecast in forecasts:
-        con.execute("INSERT INTO weather_forecasts VALUES (?, ?, ?)", forecast)
+        con.execute("INSERT INTO weather_forecasts VALUES (?, ?, ?, ?)", forecast)
     con.execute("""
         CREATE TABLE schedules (
             game_id VARCHAR, season BIGINT, week BIGINT, gameday VARCHAR, gametime VARCHAR,
@@ -48,7 +48,7 @@ def _con_with_schedules(*rows: dict, forecasts=()) -> duckdb.DuckDBPyConnection:
 def test_forecast_fills_missing_temperature_and_outdoor_wind():
     con = _con_with_schedules(
         {"game_id": "2026_16_PIT_CAR", "roof": "outdoors"},
-        forecasts=[("2026_16_PIT_CAR", 42.0, 12.5)],
+        forecasts=[("2026_16_PIT_CAR", "2024-09-08 13:00", 42.0, 12.5)],
     )
     assert _team(con, "AAA")["temp"] == 42.0
     assert _team(con, "AAA")["wind"] == 12.5
@@ -57,8 +57,26 @@ def test_forecast_fills_missing_temperature_and_outdoor_wind():
 def test_dome_wind_stays_null_even_with_a_forecast():
     con = _con_with_schedules(
         {"game_id": "2026_16_ARI_NO", "roof": "dome"},
-        forecasts=[("2026_16_ARI_NO", 42.0, 12.5)],
+        forecasts=[("2026_16_ARI_NO", "2024-09-08 13:00", 42.0, 12.5)],
     )
+    assert pd.isna(_team(con, "AAA")["wind"])
+
+
+def test_rescheduled_game_does_not_use_a_stale_forecast():
+    con = _con_with_schedules(
+        {"game_id": "2026_16_PIT_CAR", "roof": "outdoors"},
+        forecasts=[("2026_16_PIT_CAR", "2024-09-08 16:00", 42.0, 12.5)],
+    )
+    assert pd.isna(_team(con, "AAA")["temp"])
+    assert pd.isna(_team(con, "AAA")["wind"])
+
+
+def test_closed_roof_does_not_use_outdoor_forecast():
+    con = _con_with_schedules(
+        {"game_id": "2026_16_ARI_NO", "roof": "closed"},
+        forecasts=[("2026_16_ARI_NO", "2024-09-08 13:00", 42.0, 12.5)],
+    )
+    assert pd.isna(_team(con, "AAA")["temp"])
     assert pd.isna(_team(con, "AAA")["wind"])
 
 

@@ -70,8 +70,8 @@ run src.gold.my_roster
 # Second tier — inhouse_projections needs every first-tier table except league_settings
 # (player_weighted_baselines, the two grade tables, player_depth_chart, and adp_consensus as its
 # backtest benchmark); points_over_replacement needs league_settings for per-league scoring, and
-# punters needs it for the punt scoring no other league prices. defense_vs_position needs only
-# weekly_stats and league_settings, same shape as points_over_replacement. player_role_trend needs
+# punters needs it for the punt scoring no other league prices. defense_vs_position also needs
+# schedules to create target games. player_role_trend needs
 # weekly_stats/snap_counts/ids (silver) plus player_depth_chart, so it has to run after depth_charts
 # but is otherwise independent of every other second-tier table.
 run src.gold.inhouse_projections
@@ -160,9 +160,8 @@ run src.gold.matchup
 run src.gold.waiver_transaction_activity
 
 # Sixth tier — weekly_player_context (#124) joins together every table the in-season epic (#108)
-# built: game_environment, defense_vs_position, player_role_trend and weekly_outcome_rates from
-# the second tier, league_settings from the first, plus draft_board and weekly_projections from
-# the fifth.
+# built: game_environment from the first tier, defense_vs_position and player_role_trend from the
+# second, plus draft_board, weekly_projections and weekly_outcome_rates from the fifth.
 run src.gold.weekly_player_context
 
 # streamer_projections (Streamers page) reads weekly_projections and kicker_punter_weekly (fifth

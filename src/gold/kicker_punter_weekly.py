@@ -72,10 +72,11 @@ def kicker_points(lines: pd.DataFrame, league: pd.Series) -> pd.Series:
 
 def apply_forecasts(games: pd.DataFrame, forecasts: pd.DataFrame) -> pd.DataFrame:
     """`games` with a forecast temperature wherever no observed one exists yet."""
-    by_game = dict(zip(forecasts["game_id"], forecasts["temp"]))
-    return games.assign(
-        temp=pd.to_numeric(games["temp"]).fillna(pd.to_numeric(games["game_id"].map(by_game)))
-    )
+    by_game = forecasts.set_index("game_id")
+    forecast_temp = pd.to_numeric(games["game_id"].map(by_game["temp"]))
+    forecast_kickoff = pd.to_datetime(games["game_id"].map(by_game["kickoff"]))
+    valid = games["roof"].isin(EXPOSED_ROOFS) & (pd.to_datetime(games["kickoff"]) == forecast_kickoff)
+    return games.assign(temp=pd.to_numeric(games["temp"]).fillna(forecast_temp.where(valid)))
 
 
 def add_cold(games: pd.DataFrame) -> pd.DataFrame:
@@ -136,10 +137,10 @@ def resolve_week_teams(players: pd.DataFrame, week: int, weekly_teams: pd.DataFr
 
 def _team_games(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     games = con.sql("""
-        SELECT game_id, season, week, team, opponent, roof, temp, total_line, implied_team_total
+        SELECT game_id, season, week, team, opponent, roof, temp, kickoff, total_line, implied_team_total
         FROM game_environment
     """).df()
-    forecasts = con.sql("SELECT game_id, temp FROM weather_forecasts").df()
+    forecasts = con.sql("SELECT game_id, kickoff, temp FROM weather_forecasts").df()
     games = add_cold(apply_forecasts(games, forecasts))
     return games.assign(team=games["team"].map(normalize_team))
 

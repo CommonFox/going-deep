@@ -126,6 +126,8 @@ WITH weather_games AS (
              ELSE COALESCE(s.wind, f.wind) END AS wind
     FROM schedules s
     LEFT JOIN weather_forecasts f ON f.game_id = s.game_id
+        AND s.roof IN ('outdoors', 'open')
+        AND TRY_CAST(f.kickoff AS TIMESTAMP) = TRY_CAST(s.gameday || ' ' || s.gametime AS TIMESTAMP)
 ),
 team_games AS (
     SELECT

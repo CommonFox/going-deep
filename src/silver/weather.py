@@ -8,6 +8,8 @@ it was fetched, and `weather_forecasts` is each game's most recent one.
 """
 
 import json
+import math
+from numbers import Real
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -55,17 +57,27 @@ def outdoor_upcoming_games(games: pd.DataFrame, today: str) -> pd.DataFrame:
     ]
 
 
+def _kickoff_value(response: dict, gameday: str, gametime: str, field: str) -> float | None:
+    hourly = response.get("hourly") if isinstance(response, dict) else None
+    if not isinstance(hourly, dict):
+        return None
+    times, values = hourly.get("time"), hourly.get(field)
+    if not isinstance(times, list) or not isinstance(values, list):
+        return None
+    hour = f"{gameday}T{gametime[:2]}:00"
+    for timestamp, value in zip(times, values):
+        if timestamp == hour and isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value):
+            return float(value)
+    return None
+
+
 def kickoff_temperature(response: dict, gameday: str, gametime: str) -> float | None:
     """The forecast temperature for the hour the game kicks off, or None if it isn't covered."""
-    hour = f"{gameday}T{gametime[:2]}:00"
-    hourly = response.get("hourly", {})
-    return dict(zip(hourly.get("time", []), hourly.get("temperature_2m", []))).get(hour)
+    return _kickoff_value(response, gameday, gametime, "temperature_2m")
 
 
 def kickoff_wind(response: dict, gameday: str, gametime: str) -> float | None:
-    hour = f"{gameday}T{gametime[:2]}:00"
-    hourly = response.get("hourly", {})
-    return dict(zip(hourly.get("time", []), hourly.get("wind_speed_10m", []))).get(hour)
+    return _kickoff_value(response, gameday, gametime, "wind_speed_10m")
 
 
 def fetch_forecasts(today: str | None = None) -> None:

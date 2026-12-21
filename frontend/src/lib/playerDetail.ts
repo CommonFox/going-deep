@@ -159,6 +159,10 @@ export function buildDetailSections(
           'higher',
         ),
         gamescriptLean(row?.game_gamescript_lean),
+        row?.game_temp == null ? { label: 'Temperature', value: UNKNOWN, tone: 'unknown' }
+          : { label: 'Temperature', value: `${row.game_temp}°F` },
+        row?.game_wind == null ? { label: 'Wind', value: UNKNOWN, tone: 'unknown' }
+          : { label: 'Wind', value: `${row.game_wind} mph` },
         toned(
           decimal(row?.dvp_vs_league_avg_zscore, 'Defense vs. position (z-score)'),
           row?.dvp_vs_league_avg_zscore,

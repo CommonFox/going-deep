@@ -57,14 +57,26 @@ def test_cold_means_under_40_degrees_with_the_weather_getting_in(roof, temp, col
 
 def test_forecast_fills_an_unplayed_game_and_never_overwrites_an_observed_temperature():
     games = pd.DataFrame([
-        {"game_id": "2026_15_PIT_BAL", "temp": None},
-        {"game_id": "2026_14_BAL_PIT", "temp": 51.0},
+        {"game_id": "2026_15_PIT_BAL", "kickoff": "2026-12-20 13:00", "roof": "outdoors", "temp": None},
+        {"game_id": "2026_14_BAL_PIT", "kickoff": "2026-12-13 13:00", "roof": "outdoors", "temp": 51.0},
     ])
     forecasts = pd.DataFrame([
-        {"game_id": "2026_15_PIT_BAL", "temp": 33.5},
-        {"game_id": "2026_14_BAL_PIT", "temp": 20.0},
+        {"game_id": "2026_15_PIT_BAL", "kickoff": "2026-12-20 13:00", "temp": 33.5},
+        {"game_id": "2026_14_BAL_PIT", "kickoff": "2026-12-13 13:00", "temp": 20.0},
     ])
     assert apply_forecasts(games, forecasts)["temp"].tolist() == [33.5, 51.0]
+
+
+def test_forecast_rejects_rescheduled_and_closed_roof_games():
+    games = pd.DataFrame([
+        {"game_id": "2026_15_PIT_BAL", "kickoff": "2026-12-20 13:00", "roof": "outdoors", "temp": None},
+        {"game_id": "2026_15_ARI_NO", "kickoff": "2026-12-20 13:00", "roof": "dome", "temp": None},
+    ])
+    forecasts = pd.DataFrame([
+        {"game_id": "2026_15_PIT_BAL", "kickoff": "2026-12-20 16:00", "temp": 20.0},
+        {"game_id": "2026_15_ARI_NO", "kickoff": "2026-12-20 13:00", "temp": 20.0},
+    ])
+    assert apply_forecasts(games, forecasts)["temp"].isna().all()
 
 
 def history() -> pd.DataFrame:

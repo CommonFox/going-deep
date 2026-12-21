@@ -2,7 +2,7 @@
 given week — issue #120, under the weekly player context epic (#108).
 
 Pure warehouse-to-warehouse Python/SQL — no fetch step, no network. Built from `weekly_stats`
-(already loaded by nfl_data.py) and `league_settings` (already built by league_settings.py). One
+(already loaded by nfl_data.py), `schedules` and `league_settings`. One
 row per (league_key, season, week, defense_team, position): the points that position group actually
 scored against that defense, per game, as of that week — never including the game the row itself
 describes.
@@ -105,6 +105,7 @@ import pandas as pd
 
 from src import console
 from src.gold.league_scoring import STAT_COLUMNS, league_points
+from src.silver.teams import normalize_team
 
 WAREHOUSE_PATH = Path("data/warehouse.duckdb")
 
@@ -141,24 +142,25 @@ def _points_allowed_by_game(stats: pd.DataFrame, league: pd.Series) -> pd.DataFr
     )
 
 
-def _walk_forward(by_game: pd.DataFrame) -> pd.DataFrame:
+def _walk_forward(by_game: pd.DataFrame, inclusive: bool = False) -> pd.DataFrame:
     """Attach as-of-week figures to each (defense_team, position)'s per-game series.
 
-    The week-N row uses only games strictly before week N in the same season — `shift(1)` moves
+    By default, the week-N row uses only games strictly before week N — `shift(1)` moves
     the current game out of its own window before `expanding`/`rolling` sees it, so nothing here
     can leak into a backtest that reads this table. `season` is part of the group key, so a
     defense/position's figures reset at a new season instead of carrying the prior year's games
-    into its week 1.
+    into its week 1. `inclusive` prepares history for a strictly-prior as-of join.
     """
     out = by_game.sort_values(["defense_team", "position", "season", "week"]).reset_index(drop=True)
     points = out.groupby(["defense_team", "position", "season"])["points_allowed"]
-    out["games_observed"] = points.transform(lambda p: p.shift(1).expanding().count())
+    prior = lambda p: p if inclusive else p.shift(1)
+    out["games_observed"] = points.transform(lambda p: prior(p).expanding().count())
     out["points_allowed_per_game_season_to_date"] = points.transform(
-        lambda p: p.shift(1).expanding().mean()
+        lambda p: prior(p).expanding().mean()
     )
     for name, window in _RECENCY_WINDOWS.items():
         out[f"points_allowed_per_game_{name}"] = points.transform(
-            lambda p, window=window: p.shift(1).rolling(window).mean()
+            lambda p, window=window: prior(p).rolling(window).mean()
         )
     return out
 
@@ -186,20 +188,20 @@ def _relative_to_league(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _scheduled_defense_context(by_game: pd.DataFrame, schedule: pd.DataFrame, league_key: str) -> pd.DataFrame:
+    schedule = schedule.copy()
+    by_game = by_game.copy()
+    schedule["defense_team"] = schedule["defense_team"].map(normalize_team)
+    by_game["defense_team"] = by_game["defense_team"].map(normalize_team)
+    by_game = by_game.groupby(["season", "week", "defense_team", "position"], as_index=False)["points_allowed"].sum()
     teams = schedule[["season", "defense_team"]].drop_duplicates()
     weeks = schedule[["season", "week"]].drop_duplicates()
     targets = weeks.merge(teams, on="season").merge(
         pd.DataFrame({"position": _SKILL_POSITIONS}), how="cross"
     )
-    history = by_game.sort_values(["season", "defense_team", "position", "week"]).copy()
+    history = _walk_forward(by_game, inclusive=True)
     for column in ("season", "week"):
         targets[column] = targets[column].astype("int64")
         history[column] = history[column].astype("int64")
-    group = history.groupby(["season", "defense_team", "position"])["points_allowed"]
-    history["games_observed"] = group.cumcount() + 1
-    history["points_allowed_per_game_season_to_date"] = group.transform(lambda s: s.expanding().mean())
-    for name, window in _RECENCY_WINDOWS.items():
-        history[f"points_allowed_per_game_{name}"] = group.transform(lambda s: s.rolling(window).mean())
     keys = ["season", "defense_team", "position"]
     out = pd.merge_asof(
         targets.sort_values("week"), history.drop(columns="points_allowed").sort_values("week"),

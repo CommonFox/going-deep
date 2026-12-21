@@ -102,10 +102,13 @@ from pathlib import Path
 import duckdb
 
 from src import console
+from src.silver.teams import ABBR_ALIASES
 
 WAREHOUSE_PATH = Path("data/warehouse.duckdb")
 
-_BUILD_SQL = """
+_TEAM_ALIASES = " ".join(f"WHEN '{alias}' THEN '{team}'" for alias, team in ABBR_ALIASES.items())
+
+_BUILD_SQL = f"""
 CREATE OR REPLACE TABLE weekly_player_context AS
 WITH league_scoring_basis AS (
     SELECT DISTINCT league_key, scoring FROM draft_board
@@ -152,7 +155,8 @@ with_dvp AS (
     FROM with_game wg
     LEFT JOIN defense_vs_position dvp
         ON dvp.league_key = wg.league_key AND dvp.season = wg.season AND dvp.week = wg.week
-        AND dvp.defense_team = wg.game_opponent AND dvp.position = wg.position
+        AND dvp.defense_team = CASE UPPER(wg.game_opponent) {_TEAM_ALIASES}
+            ELSE UPPER(wg.game_opponent) END AND dvp.position = wg.position
 ),
 role_history AS (
     SELECT *,

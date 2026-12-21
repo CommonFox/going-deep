@@ -127,9 +127,9 @@ const FULL_ROW: WeeklyPlayerContextRow = {
   game_kickoff: '2026-09-14T17:00:00Z',
   game_implied_team_total: 24.5,
   game_gamescript_lean: 'favorite',
-  game_roof: 'dome',
-  game_temp: null,
-  game_wind: null,
+  game_roof: 'outdoors',
+  game_temp: 42,
+  game_wind: 12.5,
   dvp_points_allowed_per_game_season_to_date: 21.4,
   dvp_points_allowed_per_game_last3: 23.1,
   dvp_points_allowed_per_game_last5: 22.0,
@@ -183,6 +183,12 @@ describe('buildDetailSections', () => {
       expect(field.tone).not.toBe('unknown')
       expect(field.value).not.toBe('—')
     }
+  })
+
+  it('shows kickoff weather as neutral values in the shared panel', () => {
+    const fields = new Map(allFields(buildDetailSections(FULL_ROW)).map((field) => [field.label, field]))
+    expect(fields.get('Temperature')).toEqual({ label: 'Temperature', value: '42°F' })
+    expect(fields.get('Wind')).toEqual({ label: 'Wind', value: '12.5 mph' })
   })
 
   it('renders every field as unknown when the player has no weekly_player_context row at all', () => {

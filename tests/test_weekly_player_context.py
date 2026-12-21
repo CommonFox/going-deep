@@ -87,7 +87,7 @@ def _table(con: duckdb.DuckDBPyConnection, name: str, columns: list[str], rows: 
     data = {column: [row.get(column) for row in rows] for column in columns}
     df = pd.DataFrame(data, columns=columns)
     # Null-only identifiers otherwise get a numeric type unlike the warehouse.
-    for column in ("team", "player_id"):
+    for column in ("team", "player_id", "opponent"):
         if column in df and df[column].isna().all():
             df[column] = df[column].astype("string")
     con.register("_src", df)
