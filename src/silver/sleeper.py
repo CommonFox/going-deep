@@ -177,6 +177,44 @@ def load_matchups(raw_path: Path) -> None:
     _load_json_to_table(raw_path, "sleeper_matchups")
 
 
+_BRACKET_COLUMNS = ["r", "m", "t1", "t1_w", "t1_l", "t2", "t2_w", "t2_l", "w", "l", "p"]
+
+
+def flatten_bracket(data: list[dict]) -> pd.DataFrame:
+    """One row per bracket match, in Sleeper's documented shape: `t1`/`t2` are roster ids, null
+    until the earlier match is decided, and `t1_from`/`t2_from` are `{"w": match}` / `{"l": match}`,
+    the winner or loser of that match; those land in `t1_w`/`t1_l`/`t2_w`/`t2_l`. `w`/`l` are the
+    winning and losing roster once the match is decided; `p` is the place the match decides."""
+    rows = []
+    for match in data:
+        row = {column: match.get(column) for column in ("r", "m", "w", "l", "p")}
+        for side in ("t1", "t2"):
+            source = match.get(f"{side}_from") or {}
+            row[side] = match.get(side)
+            row[f"{side}_w"] = source.get("w")
+            row[f"{side}_l"] = source.get("l")
+        rows.append(row)
+    return pd.DataFrame(rows, columns=_BRACKET_COLUMNS).astype("Int64")
+
+
+def fetch_winners_bracket(league_id: str) -> Path:
+    """Fetch the playoff bracket (who plays whom, and who won) and save raw to JSON. Sleeper returns
+    an empty list or null until the playoffs are seeded."""
+    return _save_raw_json(_get(f"/league/{league_id}/winners_bracket") or [], f"winners_bracket_{league_id}")
+
+
+def load_winners_bracket(raw_path: Path) -> None:
+    """Load the bracket into `sleeper_winners_bracket` — always created, empty before the playoffs,
+    so a reader never has to ask whether the table exists."""
+    frame = flatten_bracket(json.loads(raw_path.read_text()))
+    columns = ", ".join(f"{column} BIGINT" for column in _BRACKET_COLUMNS)
+    con = duckdb.connect(str(WAREHOUSE_PATH))
+    con.execute(f"CREATE OR REPLACE TABLE sleeper_winners_bracket ({columns})")
+    con.execute("INSERT INTO sleeper_winners_bracket SELECT * FROM frame")
+    con.close()
+    console.table("sleeper_winners_bracket", len(frame))
+
+
 def fetch_transactions(league_id: str, weeks: list[int]) -> Path:
     """Fetch weekly transactions (waivers, free agent moves, trades) and save raw to JSON."""
     rows = []
@@ -385,6 +423,7 @@ if __name__ == "__main__":
     load_draft(fetch_draft(LEAGUE_ID, SEASON))
     load_draft_picks(fetch_draft_picks(LEAGUE_ID, SEASON))
     load_matchups(fetch_matchups(LEAGUE_ID, WEEKS))
+    load_winners_bracket(fetch_winners_bracket(LEAGUE_ID))
     load_transactions(fetch_transactions(LEAGUE_ID, WEEKS))
     load_nfl_state(fetch_nfl_state())
     load_players(fetch_players())

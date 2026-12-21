@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { NavSection, NavTool } from '../lib/navigation'
 import { Lineup } from './Lineup'
 import { Waiver } from './Waiver'
+import { Matchup } from './Matchup'
 import { ViewingGuide } from './ViewingGuide'
 import { WeeklyRankings } from './WeeklyRankings'
 import { ScheduleStrength } from './ScheduleStrength'
@@ -40,6 +41,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'my-league',
     weekly: true,
     component: Waiver,
+  },
+  {
+    path: '/matchup',
+    title: 'Matchup',
+    description: 'Your projected lineup total against your opponent\'s in weeks 16 and 17, with bye and elimination states.',
+    section: 'my-league',
+    weekly: false,
+    component: Matchup,
   },
   {
     path: '/viewing-guide',

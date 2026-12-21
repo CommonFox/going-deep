@@ -14,6 +14,7 @@ Every row is normalized to native Python types (`None` for missing, `int`/`float
 numpy scalars) before it ever reaches `json.dumps`.
 """
 
+import numpy as np
 import pandas as pd
 
 
@@ -25,6 +26,8 @@ def _native(value):
     it implements no `.item()`, being a pandas type rather than a numpy scalar, so it would
     otherwise fall through to `json.dumps` unconverted and raise.
     """
+    if isinstance(value, (list, np.ndarray)):
+        return [_native(item) for item in value]
     if pd.isna(value):
         return None
     if isinstance(value, pd.Timestamp):

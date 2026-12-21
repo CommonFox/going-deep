@@ -147,6 +147,11 @@ run src.gold.league_rosters
 # league_settings, all built above, plus the raw sleeper_league/espn_league for roster limits.
 run src.gold.trade_suggestions
 run src.gold.optimal_lineup
+# matchup_projection (Matchup page) reads my side from the finished optimal_lineup table, so it
+# must run after it; only the opponent is reseated, through the same lineup rule, over
+# league_rosters, weekly_projections and kicker_punter_weekly. It also reads sleeper_winners_bracket
+# and sleeper_league, and espn_matchups, espn_teams and espn_league, all loaded above.
+run src.gold.matchup
 
 # waiver_transaction_activity (#174) only needs draft_board (fifth tier, for identity) plus the
 # sleeper_transactions/espn_transactions/espn_player_ownership/sleeper_players silver tables
