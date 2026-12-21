@@ -70,7 +70,7 @@ other unlisted type would be, never a special case. ESPN: `type IN ('WAIVER', 'F
 `status = 'EXECUTED'` on the transaction, exploded from its `items` struct list — a `'ROSTER'`-type
 transaction (a lineup move, not a roster add/drop at all) or a trade never enters the window.
 
-## Identity: the same crosswalk `waiver_rankings.py`/`drop_candidates.py` already built off `draft_board`
+## Identity: `draft_board`'s crosswalk, without the weekly ids
 
 Neither platform's own ID is the warehouse's canonical `player_id` (gsis_id, or a team abbreviation
 for `DST`) — both are resolved through `draft_board.sleeper_id`/`espn_id`. `waiver_rankings` and
