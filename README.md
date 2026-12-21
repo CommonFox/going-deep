@@ -617,7 +617,7 @@ rebuild to the deployed site, and why.
    publish.    **One designated publisher per store:** the first publish records its name, `GOING_DEEP_PUBLISHER`
    (required, never the hostname), in the store as `publisher.json`, and a publish from any other computer
    is refused before it writes anything; `python scripts/publish_export.py --designate` hands the
-   role over. Worktrees of the designated computer take turns through one per-computer lock. Blobs left at the store root by the earlier flat layout are outside the
+   role over, and takes effect at once, so run it only after the old computer's last publish has finished. Worktrees of the designated computer take turns through one per-computer lock. Blobs left at the store root by the earlier flat layout are outside the
    two-generation count and never touched by the publisher; deleting them is a separate
    cleanup, done only once the cutover is verified and deletion has been approved. Deliberately
    a separate step from (1): the export write has to stay local-only and reproducible from the raw

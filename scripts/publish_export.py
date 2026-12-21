@@ -25,7 +25,6 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -199,24 +198,16 @@ def publisher_name() -> str:
     return name
 
 
-HANDOVER_GRACE = timedelta(hours=1)
-
-
-def _state(name: str, publishing: bool) -> bytes:
-    since = datetime.now(timezone.utc).isoformat() if publishing else None
-    return json.dumps({"publisher": name, "publishing_since": since}).encode()
-
-
 def _check_designated(store, designate: bool) -> None:
     """One designated publisher per store, claimed create-only so two first publishes cannot both
-    win. A handover (`designate`) is refused while the holder's in-progress mark is recent, so the
-    old publisher has drained before the new one writes; a mark older than the grace is a crash.
-    Another computer's publish would sweep generations this one is uploading, which no lock on
-    this machine can prevent."""
+    win. A handover (`designate`) takes the role at once: the store has no conditional write, so
+    nothing here can tell whether the old holder is mid-publish; run it only after that publish has
+    finished. Another computer's publish would sweep generations this one is uploading, which no
+    lock on this machine can prevent."""
     name = publisher_name()
     current = store.read(PUBLISHER)
     if current is None:
-        if not store.create(PUBLISHER, _state(name, False)):
+        if not store.create(PUBLISHER, json.dumps({"publisher": name}).encode()):
             raise RuntimeError("another publisher claimed this store first; re-run to see who holds it.")
         return
     held = json.loads(current)
@@ -228,12 +219,7 @@ def _check_designated(store, designate: bool) -> None:
             f"this store's designated publisher is {holder!r}, not {name!r}; publish from there, "
             "or hand over deliberately with `python scripts/publish_export.py --designate`."
         )
-    since = held.get("publishing_since")
-    if since and datetime.now(timezone.utc) - datetime.fromisoformat(since) < HANDOVER_GRACE:
-        raise RuntimeError(
-            f"{holder!r} is still publishing (since {since}); hand over after it finishes."
-        )
-    store.put(PUBLISHER, _state(name, False))
+    store.put(PUBLISHER, json.dumps({"publisher": name}).encode())
 
 
 def publish_export(export_path: Path = EXPORT_PATH, store=None, designate: bool = False) -> int:
@@ -255,11 +241,7 @@ def publish_export(export_path: Path = EXPORT_PATH, store=None, designate: bool 
         manifest = _validated_manifest(manifest_bytes)
         files = _listed_files(export_path, manifest)
         _check_designated(store, designate)
-        store.put(PUBLISHER, _state(publisher_name(), True))
-        try:
-            return _publish_locked(store, manifest["generation"], manifest_bytes, files)
-        finally:
-            store.put(PUBLISHER, _state(publisher_name(), False))
+        return _publish_locked(store, manifest["generation"], manifest_bytes, files)
 
 
 def _publish_locked(store, generation: str, manifest_bytes: bytes, files: dict[str, Path]) -> int:

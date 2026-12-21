@@ -470,38 +470,6 @@ def test_a_competing_first_claim_fails_closed(tmp_path, monkeypatch):
     assert not any(name.startswith("generations/") for name in store.blobs)
 
 
-# 21. A handover is refused while the holder is mid-publish (its marker is recent), and allowed
-#     once the holder has finished.
-def test_a_handover_waits_for_the_holder_to_finish_publishing(tmp_path, monkeypatch):
-    from datetime import datetime, timezone
-
-    write_export(tmp_path, "G2")
-    store = FakeStore()
-    now = datetime.now(timezone.utc).isoformat()
-    store.blobs["publisher.json"] = json.dumps({"publisher": "mac-a", "publishing_since": now}).encode()
-    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-b")
-
-    with pytest.raises(RuntimeError, match="publishing"):
-        publish.publish_export(tmp_path, store, designate=True)
-    assert store.put_log == []
-
-    store.blobs["publisher.json"] = json.dumps({"publisher": "mac-a", "publishing_since": None}).encode()
-    publish.publish_export(tmp_path, store, designate=True)
-    assert json.loads(store.blobs["publisher.json"])["publisher"] == "mac-b"
-
-
-# 22. A publish marks itself in progress and clears the mark afterwards, even when it fails.
-def test_the_publishing_mark_is_cleared_after_a_failed_publish(tmp_path, monkeypatch):
-    write_export(tmp_path, "G2")
-    store = FakeStore(fail_on_put=1)
-    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-a")
-
-    with pytest.raises(ConnectionError):
-        publish.publish_export(tmp_path, store)
-
-    assert json.loads(store.blobs["publisher.json"])["publishing_since"] is None
-
-
 # 23. The Blob SDK raises a typed error for a missing blob; only that means "absent". Any other
 #     service error still stops the publish.
 def test_the_blob_adapter_reads_a_missing_blob_as_absent_but_not_other_errors(monkeypatch):
