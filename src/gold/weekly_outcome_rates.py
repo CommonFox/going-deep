@@ -1,10 +1,10 @@
 """Build `weekly_outcome_rates`: how wide a player's weekly scoring distribution actually is, not
 just its middle — issue #122, under the weekly player context epic (#108).
 
-Pure warehouse-to-warehouse Python/SQL — no fetch step, no network. Built from `weekly_stats`
-(already loaded by nfl_data.py) and `league_settings` (already built by league_settings.py), the
-same two inputs `defense_vs_position.py` reads and scored the same way, through `league_scoring`'s
-`league_points`. One row per (league_key, player_id, season, week) for QB/RB/WR/TE — the same scope
+Pure warehouse-to-warehouse Python/SQL — no fetch step, no network. Scored game history comes from
+`weekly_stats` and `league_settings` through `league_scoring`'s `league_points`. Scheduled target
+weeks come from `weekly_projections`, `draft_board` and `game_environment`; played historical games
+remain available too. One row per (league_key, player_id, season, week) for QB/RB/WR/TE — the same scope
 `defense_vs_position` and `points_over_replacement` settle on for the same reason: `league_settings`
 prices no kicking, and DST has no per-player row to describe.
 
@@ -33,15 +33,9 @@ league's scoring, pooled across every team — not one fixed point total, which 
 a round split roughly matching the "top-fifth / bottom-fifth" shape fantasy commentary usually means
 by boom/bust, not a value tuned to either league.
 
-The threshold itself is computed as-of-week — `_position_thresholds` pools only games from weeks
-strictly before the one it's attached to, walking forward exactly like `defense_vs_position`'s
-`points_allowed_per_game_season_to_date` does for its own league-wide comparison. `_walk_forward_
-player` then compares each of a player's own games against *that game's own* as-of-week threshold,
-producing a per-game clear/miss indicator before ever touching the player's own history; only then
-does it walk forward a second time — the same `shift(1)` + `expanding()` step `defense_vs_position.
-_walk_forward` and `player_role_trend._walk_forward` already use — to average that indicator over
-the player's own strictly prior games. Both walks reset at a season boundary, for the reason
-`defense_vs_position` already gives: a discontinuity, not a fact age.
+The threshold for each target week pools only earlier games. Each played game's clear/miss indicator
+uses that game's own earlier threshold, and a target uses only indicators and scores from earlier
+games. Both calculations reset at a season boundary.
 
 ## No cross-season blending, on purpose
 
@@ -183,6 +177,43 @@ def _walk_forward_player(scored: pd.DataFrame) -> pd.DataFrame:
     return out.drop(columns=["_cleared_ceiling", "_under_floor"])
 
 
+def _scheduled_player_outcomes(scored: pd.DataFrame, targets: pd.DataFrame) -> pd.DataFrame:
+    scored = scored.copy()
+    targets = targets.copy()
+    for column in ("season", "week"):
+        scored[column] = scored[column].astype("int64")
+        targets[column] = targets[column].astype("int64")
+    weeks = pd.concat([scored[["season", "position", "week"]],
+                       targets[["season", "position", "week"]]]).drop_duplicates()
+    thresholds = []
+    for row in weeks.itertuples(index=False):
+        prior = scored[(scored.season == row.season) & (scored.position == row.position)
+                       & (scored.week < row.week)]["points"]
+        thresholds.append({"season": row.season, "position": row.position, "week": row.week,
+                           "position_ceiling_threshold": prior.quantile(_CEILING_PERCENTILE),
+                           "position_floor_threshold": prior.quantile(_FLOOR_PERCENTILE)})
+    thresholds = pd.DataFrame(thresholds)
+    history = scored.merge(thresholds, on=["season", "position", "week"], how="left")
+    history = history.sort_values(["player_id", "season", "week"])
+    history["_cleared_ceiling"] = _as_of_week_indicator(
+        history.points >= history.position_ceiling_threshold, history.position_ceiling_threshold)
+    history["_under_floor"] = _as_of_week_indicator(
+        history.points <= history.position_floor_threshold, history.position_floor_threshold)
+    groups = history.groupby(["player_id", "season"])
+    history["games_observed"] = groups.cumcount() + 1
+    history["ceiling_rate"] = groups["_cleared_ceiling"].transform(lambda s: s.expanding().mean())
+    history["floor_rate"] = groups["_under_floor"].transform(lambda s: s.expanding().mean())
+    for name, q in _QUANTILE_BAND.items():
+        history[name] = groups["points"].transform(lambda s: s.expanding().quantile(q))
+    metrics = ["player_id", "season", "week", "games_observed", "ceiling_rate", "floor_rate",
+               *_QUANTILE_BAND]
+    out = pd.merge_asof(targets.sort_values("week"), history[metrics].sort_values("week"),
+                        on="week", by=["player_id", "season"], direction="backward",
+                        allow_exact_matches=False)
+    out["games_observed"] = out["games_observed"].fillna(0)
+    return out.merge(thresholds, on=["season", "position", "week"], how="left")
+
+
 def build_weekly_outcome_rates() -> None:
     con = duckdb.connect(str(WAREHOUSE_PATH))
     stats = con.sql(f"""
@@ -191,13 +222,25 @@ def build_weekly_outcome_rates() -> None:
         WHERE season_type = 'REG' AND position IN {_SKILL_POSITIONS}
     """).df()
     leagues = con.sql("SELECT * FROM league_settings").df()
+    targets = con.sql(f"""
+        SELECT DISTINCT wp.player_id, wp.player_name, wp.position,
+               COALESCE(wp.team, identity.team) AS team, wp.season, wp.week, db.league_key
+        FROM weekly_projections wp
+        JOIN (SELECT DISTINCT league_key, scoring FROM draft_board) db ON db.scoring = wp.scoring
+        LEFT JOIN draft_board identity ON identity.league_key = db.league_key
+            AND identity.player_id = wp.player_id
+        JOIN game_environment ge ON ge.season = wp.season AND ge.week = wp.week
+            AND ge.team = COALESCE(wp.team, identity.team)
+        WHERE wp.position IN {_SKILL_POSITIONS}
+    """).df()
 
     frames = []
     for _, league in leagues.iterrows():
         scored = _score_games(stats, league)
-        thresholds = _position_thresholds(scored, _CEILING_PERCENTILE, _FLOOR_PERCENTILE)
-        merged = scored.merge(thresholds, on=["season", "position", "week"], how="left")
-        walked = _walk_forward_player(merged)
+        target = targets[targets.league_key == league["league_key"]].drop(columns="league_key")
+        target = pd.concat([scored.drop(columns="points"), target], ignore_index=True).drop_duplicates(
+            subset=["player_id", "season", "week"], keep="last")
+        walked = _scheduled_player_outcomes(scored, target)
         walked["league_key"] = league["league_key"]
         frames.append(walked)
 

@@ -169,7 +169,7 @@ export function buildDetailSections(
       ],
     },
     {
-      title: 'Role trend',
+      title: 'Role trend (last game)',
       fields: [
         toned(percent(row?.role_snap_share, 'Snap share'), row?.role_snap_share, opponent?.role_snap_share, 'higher'),
         toned(

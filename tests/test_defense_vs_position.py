@@ -253,3 +253,32 @@ def test_two_leagues_with_different_rec_pts_score_wr_differently():
     half_points = half_ppr[half_ppr["defense_team"] == "DAL"].iloc[0]["points_allowed"]
     full_points = full_ppr[full_ppr["defense_team"] == "DAL"].iloc[0]["points_allowed"]
     assert full_points - half_points == pytest.approx(8 * (1.0 - 0.5))
+
+
+def test_coming_week_ranks_all_defenses_using_only_earlier_games():
+    from src.gold.defense_vs_position import _scheduled_defense_context
+
+    teams = ['ARI', 'ATL', 'BAL', 'BUF', 'CAR', 'CHI', 'CIN', 'CLE', 'DAL', 'DEN',
+             'DET', 'GB', 'HOU', 'IND', 'JAX', 'KC', 'LA', 'LAC', 'LV', 'MIA',
+             'MIN', 'NE', 'NO', 'NYG', 'NYJ', 'PHI', 'PIT', 'SEA', 'SF', 'TB',
+             'TEN', 'WAS']
+    games = _by_game([(2026, 14, team, 'WR', float(i + 1)) for i, team in enumerate(teams)]
+                     + [(2026, 15, 'ARI', 'WR', 999.0)])
+    schedule = pd.DataFrame([(2026, 15, team) for team in teams],
+                            columns=['season', 'week', 'defense_team'])
+    out = _scheduled_defense_context(games, schedule, 'sleeper')
+    rows = out[(out.week == 15) & (out.position == 'WR')].set_index('defense_team')
+    assert len(rows) == 32
+    assert rows.loc['WAS', 'rank'] == 1
+    assert rows.loc['ARI', 'rank'] == 32
+    assert rows.loc['ARI', 'points_allowed_per_game_season_to_date'] == 1.0
+
+
+def test_bye_has_no_defense_context_row():
+    from src.gold.defense_vs_position import _scheduled_defense_context
+    games = _by_game([(2026, 1, 'BAL', 'WR', 12.0)])
+    schedule = pd.DataFrame([(2026, 1, 'BAL'), (2026, 2, 'CLE')],
+                            columns=['season', 'week', 'defense_team'])
+    out = _scheduled_defense_context(games, schedule, 'sleeper')
+    assert ((out.week == 2) & (out.defense_team == 'CLE')).any()
+    assert not ((out.week == 2) & (out.defense_team == 'BAL')).any()

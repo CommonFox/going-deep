@@ -176,7 +176,7 @@ describe('buildDetailSections', () => {
     expect(sections.map((s) => s.title)).toEqual([
       'Projections',
       'Matchup & environment',
-      'Role trend',
+      'Role trend (last game)',
       'Outcome rates',
     ])
     for (const field of allFields(sections)) {

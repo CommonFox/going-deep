@@ -49,9 +49,9 @@ says why that is the wrong one to prefer.
   `defense_team` is the opponent read off `game_environment` above, not a second schedule lookup.
   A QB and a WR facing the same defense the same week get that defense's QB-specific and
   WR-specific figures, never each other's.
-- `player_role_trend` — on (player_id, season, week) only. Role isn't rescored by league (see that
-  table's own docstring: "nothing here touches league scoring"), so it carries no `league_key` on
-  either side and both leagues' rows for the same player-week get identical figures.
+- `player_role_trend` — the most recent game strictly before the target week in the same season.
+  Its actual levels remain on the source table; this table exposes those levels as pregame context
+  and recomputes deltas using only games before the target. Role is not rescored by league.
 - `weekly_outcome_rates` — on (league_key, player_id, season, week): the two leagues can and do
   differ here, since a player's own scoring history is rescored under each league's coefficients.
 - `draft_board` — on (league_key, player_id), for `team` alone, and only when `weekly_projections`
@@ -154,27 +154,52 @@ with_dvp AS (
         ON dvp.league_key = wg.league_key AND dvp.season = wg.season AND dvp.week = wg.week
         AND dvp.defense_team = wg.game_opponent AND dvp.position = wg.position
 ),
+role_history AS (
+    SELECT *,
+        ROW_NUMBER() OVER (PARTITION BY player_id, season ORDER BY week) AS history_games,
+        CASE WHEN COUNT(snap_share) OVER recent_games = 3 THEN
+            AVG(snap_share) OVER recent_games - AVG(snap_share) OVER season_games END AS pregame_snap_share_delta,
+        CASE WHEN COUNT(target_share) OVER recent_games = 3 THEN
+            AVG(target_share) OVER recent_games - AVG(target_share) OVER season_games END AS pregame_target_share_delta,
+        CASE WHEN COUNT(air_yards_share) OVER recent_games = 3 THEN
+            AVG(air_yards_share) OVER recent_games - AVG(air_yards_share) OVER season_games END AS pregame_air_yards_share_delta,
+        CASE WHEN COUNT(wopr) OVER recent_games = 3 THEN
+            AVG(wopr) OVER recent_games - AVG(wopr) OVER season_games END AS pregame_wopr_delta,
+        CASE WHEN COUNT(carries_share) OVER recent_games = 3 THEN
+            AVG(carries_share) OVER recent_games - AVG(carries_share) OVER season_games END AS pregame_carries_share_delta,
+        CASE WHEN COUNT(depth_rank) OVER recent_games = 3 THEN
+            AVG(depth_rank) OVER recent_games - AVG(depth_rank) OVER season_games END AS pregame_depth_rank_delta,
+        CASE WHEN COUNT(is_starter) OVER recent_games = 3 THEN
+            AVG(CAST(is_starter AS DOUBLE)) OVER recent_games - AVG(CAST(is_starter AS DOUBLE)) OVER season_games END AS pregame_is_starter_delta
+    FROM player_role_trend
+    WINDOW season_games AS (PARTITION BY player_id, season ORDER BY week ROWS UNBOUNDED PRECEDING),
+           recent_games AS (PARTITION BY player_id, season ORDER BY week ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)
+),
 with_role AS (
     SELECT
         wd.*,
-        rt.games_observed AS role_games_observed,
+        rt.history_games AS role_games_observed,
         rt.snap_share AS role_snap_share,
-        rt.snap_share_delta AS role_snap_share_delta,
+        rt.pregame_snap_share_delta AS role_snap_share_delta,
         rt.target_share AS role_target_share,
-        rt.target_share_delta AS role_target_share_delta,
+        rt.pregame_target_share_delta AS role_target_share_delta,
         rt.air_yards_share AS role_air_yards_share,
-        rt.air_yards_share_delta AS role_air_yards_share_delta,
+        rt.pregame_air_yards_share_delta AS role_air_yards_share_delta,
         rt.wopr AS role_wopr,
-        rt.wopr_delta AS role_wopr_delta,
+        rt.pregame_wopr_delta AS role_wopr_delta,
         rt.carries_share AS role_carries_share,
-        rt.carries_share_delta AS role_carries_share_delta,
+        rt.pregame_carries_share_delta AS role_carries_share_delta,
         rt.depth_rank AS role_depth_rank,
-        rt.depth_rank_delta AS role_depth_rank_delta,
+        rt.pregame_depth_rank_delta AS role_depth_rank_delta,
         rt.is_starter AS role_is_starter,
-        rt.is_starter_delta AS role_is_starter_delta
+        rt.pregame_is_starter_delta AS role_is_starter_delta
     FROM with_dvp wd
-    LEFT JOIN player_role_trend rt
-        ON rt.player_id = wd.player_id AND rt.season = wd.season AND rt.week = wd.week
+    LEFT JOIN LATERAL (
+        SELECT * FROM role_history rt
+        WHERE wd.game_opponent IS NOT NULL AND rt.player_id = wd.player_id
+          AND rt.season = wd.season AND rt.week < wd.week
+        ORDER BY rt.week DESC LIMIT 1
+    ) rt ON TRUE
 ),
 with_outcome AS (
     SELECT
@@ -189,8 +214,8 @@ with_outcome AS (
         o.position_floor_threshold AS outcome_position_floor_threshold
     FROM with_role wr
     LEFT JOIN weekly_outcome_rates o
-        ON o.league_key = wr.league_key AND o.player_id = wr.player_id
-        AND o.season = wr.season AND o.week = wr.week
+        ON wr.game_opponent IS NOT NULL AND o.league_key = wr.league_key
+        AND o.player_id = wr.player_id AND o.season = wr.season AND o.week = wr.week
 ),
 model_weeks AS (
     SELECT DISTINCT league_key, season, week FROM kicker_punter_weekly

@@ -16,8 +16,11 @@ import pandas as pd
 from src.gold.game_environment import _build_sql
 
 
-def _con_with_schedules(*rows: dict) -> duckdb.DuckDBPyConnection:
+def _con_with_schedules(*rows: dict, forecasts=()) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
+    con.execute("CREATE TABLE weather_forecasts (game_id VARCHAR, temp DOUBLE, wind DOUBLE)")
+    for forecast in forecasts:
+        con.execute("INSERT INTO weather_forecasts VALUES (?, ?, ?)", forecast)
     con.execute("""
         CREATE TABLE schedules (
             game_id VARCHAR, season BIGINT, week BIGINT, gameday VARCHAR, gametime VARCHAR,
@@ -40,6 +43,23 @@ def _con_with_schedules(*rows: dict) -> duckdb.DuckDBPyConnection:
         )
     con.execute(_build_sql())
     return con
+
+
+def test_forecast_fills_missing_temperature_and_outdoor_wind():
+    con = _con_with_schedules(
+        {"game_id": "2026_16_PIT_CAR", "roof": "outdoors"},
+        forecasts=[("2026_16_PIT_CAR", 42.0, 12.5)],
+    )
+    assert _team(con, "AAA")["temp"] == 42.0
+    assert _team(con, "AAA")["wind"] == 12.5
+
+
+def test_dome_wind_stays_null_even_with_a_forecast():
+    con = _con_with_schedules(
+        {"game_id": "2026_16_ARI_NO", "roof": "dome"},
+        forecasts=[("2026_16_ARI_NO", 42.0, 12.5)],
+    )
+    assert pd.isna(_team(con, "AAA")["wind"])
 
 
 def _rows(con, **where) -> list[dict]:

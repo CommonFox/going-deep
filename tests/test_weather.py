@@ -62,3 +62,9 @@ def test_failed_fetch_supersedes_an_older_forecast_with_a_blank(tmp_path, monkey
 
     assert weather.latest_forecasts(tmp_path)["g1"]["temp"] is None
     assert "g1" in capsys.readouterr().out
+
+
+def test_kickoff_forecast_includes_wind_in_miles_per_hour():
+    from src.silver.weather import kickoff_wind
+    response = {"hourly": {"time": ["2026-12-20T13:00"], "wind_speed_10m": [12.5]}}
+    assert kickoff_wind(response, "2026-12-20", "13:00") == 12.5

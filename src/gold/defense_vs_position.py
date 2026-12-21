@@ -37,14 +37,11 @@ the same reason. Both current leagues start all four (`qb_slots`, `rb_slots`, `w
 are each >= 1 for both), so within what's computable, every position either league starts does get a
 row.
 
-## As-of-week semantics: walk the actual games, not the calendar weeks
+## As-of-week semantics: schedule targets and earlier games
 
-`_walk_forward` shifts each defense/position's own per-game series by one before averaging, the same
-technique `weekly_backtest._walk_forward_baselines` uses for a player's season-to-date PPG. Grouping
-by `season` alongside `defense_team`/`position` makes it reset at a new season rather than carrying
-last year's history into week 1 — a defense's roster and scheme aren't the same team eight months
-later. A bye week needs no special handling: it simply produces no row for that team that week, so
-the shift walks over it to the team's actual next game, not an empty calendar slot.
+Every scheduled defense-week is a target, including games not played yet. The calculations use
+only earlier games from that season. Comparison ranks are computed across every defense in the
+season before filtering out teams on a bye; the output contains no row for a bye.
 
 A defense/position's first game of a season has no prior game to report a fact from — `games_
 observed` is 0 and every walk-forward figure is null — but that row still ships, rather than being
@@ -188,6 +185,32 @@ def _relative_to_league(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _scheduled_defense_context(by_game: pd.DataFrame, schedule: pd.DataFrame, league_key: str) -> pd.DataFrame:
+    teams = schedule[["season", "defense_team"]].drop_duplicates()
+    weeks = schedule[["season", "week"]].drop_duplicates()
+    targets = weeks.merge(teams, on="season").merge(
+        pd.DataFrame({"position": _SKILL_POSITIONS}), how="cross"
+    )
+    history = by_game.sort_values(["season", "defense_team", "position", "week"]).copy()
+    for column in ("season", "week"):
+        targets[column] = targets[column].astype("int64")
+        history[column] = history[column].astype("int64")
+    group = history.groupby(["season", "defense_team", "position"])["points_allowed"]
+    history["games_observed"] = group.cumcount() + 1
+    history["points_allowed_per_game_season_to_date"] = group.transform(lambda s: s.expanding().mean())
+    for name, window in _RECENCY_WINDOWS.items():
+        history[f"points_allowed_per_game_{name}"] = group.transform(lambda s: s.rolling(window).mean())
+    keys = ["season", "defense_team", "position"]
+    out = pd.merge_asof(
+        targets.sort_values("week"), history.drop(columns="points_allowed").sort_values("week"),
+        on="week", by=keys, direction="backward", allow_exact_matches=False,
+    )
+    out["games_observed"] = out["games_observed"].fillna(0)
+    out["league_key"] = league_key
+    out = _relative_to_league(out)
+    return out.merge(schedule.drop_duplicates(), on=["season", "week", "defense_team"], how="inner")
+
+
 def build_defense_vs_position() -> None:
     con = duckdb.connect(str(WAREHOUSE_PATH))
     stats = con.sql(f"""
@@ -196,14 +219,18 @@ def build_defense_vs_position() -> None:
         WHERE season_type = 'REG' AND position IN {_SKILL_POSITIONS}
     """).df()
     leagues = con.sql("SELECT * FROM league_settings").df()
+    schedule = con.sql("""
+        SELECT season, week, home_team AS defense_team FROM schedules
+        UNION ALL
+        SELECT season, week, away_team AS defense_team FROM schedules
+    """).df()
 
     frames = []
     for _, league in leagues.iterrows():
-        walked = _walk_forward(_points_allowed_by_game(stats, league))
-        walked["league_key"] = league["league_key"]
-        frames.append(walked)
+        frames.append(_scheduled_defense_context(_points_allowed_by_game(stats, league), schedule,
+                                                  league["league_key"]))
 
-    result = _relative_to_league(pd.concat(frames, ignore_index=True))[_OUTPUT_COLUMNS]
+    result = pd.concat(frames, ignore_index=True)[_OUTPUT_COLUMNS]
 
     con.execute("CREATE OR REPLACE TABLE defense_vs_position AS SELECT * FROM result")
     (count,) = con.execute("SELECT COUNT(*) FROM defense_vs_position").fetchone()

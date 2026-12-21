@@ -304,3 +304,20 @@ def test_walk_forward_player_walks_over_a_missing_week():
     assert out.loc[5, "games_observed"] == 3
     prior = pd.Series([10.0, 20.0, 30.0])
     assert out.loc[5, "median"] == pytest.approx(prior.quantile(0.5))
+
+
+def test_future_scheduled_player_has_prior_only_outcome_history():
+    from src.gold.weekly_outcome_rates import _scheduled_player_outcomes
+    scored = pd.DataFrame([
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB',
+         'team': 'BAL', 'season': 2026, 'week': 1, 'points': 10.0},
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB',
+         'team': 'BAL', 'season': 2026, 'week': 2, 'points': 20.0},
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB',
+         'team': 'BAL', 'season': 2026, 'week': 3, 'points': 99.0},
+    ])
+    targets = scored.iloc[[2]].drop(columns='points').copy()
+    out = _scheduled_player_outcomes(scored, targets)
+    assert len(out) == 1
+    assert out.iloc[0]['games_observed'] == 2
+    assert out.iloc[0]['median'] == 15.0
