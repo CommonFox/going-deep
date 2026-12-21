@@ -62,6 +62,17 @@ def test_dome_wind_stays_null_even_with_a_forecast():
     assert pd.isna(_team(con, "AAA")["wind"])
 
 
+def test_forecast_fills_an_unplayed_game_and_never_overwrites_an_observed_temperature():
+    con = _con_with_schedules(
+        {"game_id": "2026_15_PIT_BAL", "gameday": "2026-12-20", "home_team": "BAL", "away_team": "PIT"},
+        {"game_id": "2026_14_BAL_PIT", "gameday": "2026-12-13", "home_team": "PIT", "away_team": "BAL", "temp": 51.0},
+        forecasts=[("2026_15_PIT_BAL", "2026-12-20 13:00", 33.5, None),
+                   ("2026_14_BAL_PIT", "2026-12-13 13:00", 20.0, None)],
+    )
+    values = con.execute("SELECT temp FROM game_environment WHERE team = 'BAL' ORDER BY game_id DESC").fetchall()
+    assert [row[0] for row in values] == [33.5, 51.0]
+
+
 def test_rescheduled_game_does_not_use_a_stale_forecast():
     con = _con_with_schedules(
         {"game_id": "2026_16_PIT_CAR", "roof": "outdoors"},
@@ -69,6 +80,17 @@ def test_rescheduled_game_does_not_use_a_stale_forecast():
     )
     assert pd.isna(_team(con, "AAA")["temp"])
     assert pd.isna(_team(con, "AAA")["wind"])
+
+
+def test_invalid_forecast_kickoff_stays_blank_through_the_kicker_model():
+    from src.gold.kicker_punter_weekly import _team_games
+    con = _con_with_schedules(
+        {"game_id": "2026_16_PIT_CAR", "roof": "outdoors"},
+        forecasts=[("2026_16_PIT_CAR", "invalid date", 42.0, 12.5)],
+    )
+    games = _team_games(con)
+    assert games["temp"].isna().all()
+    assert games["cold"].tolist() == [0, 0]
 
 
 def test_closed_roof_does_not_use_outdoor_forecast():

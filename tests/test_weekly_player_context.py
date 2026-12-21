@@ -240,6 +240,22 @@ def test_pregame_role_uses_the_latest_earlier_game_even_when_target_game_was_pla
     assert row["role_snap_share"] == 0.75
 
 
+def test_pregame_role_delta_uses_the_last_three_earlier_games():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {"week": 5}),
+        draft_board=_rows(_DB_DEFAULTS, {}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(_GE_DEFAULTS, {"week": 5}),
+        player_role_trend=_rows(_RT_DEFAULTS,
+            {"week": 1, "snap_share": 0.2}, {"week": 2, "snap_share": 0.4},
+            {"week": 3, "snap_share": 0.6}, {"week": 4, "snap_share": 0.8},
+            {"week": 5, "snap_share": 0.99}),
+    )
+    (row,) = _out(con)
+    assert row["role_snap_share"] == 0.8
+    assert row["role_snap_share_delta"] == pytest.approx(0.1)
+
+
 def test_bye_has_no_pregame_role():
     con = _con(
         weekly_projections=_rows(_WP_DEFAULTS, {}),

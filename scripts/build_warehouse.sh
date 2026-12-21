@@ -119,7 +119,7 @@ run src.gold.weekly_outcome_rates
 # Needs sleeper_projection_stats (silver), weekly_projections (identity and each week's team) and
 # game_environment.
 run src.gold.weekly_stat_projections
-# Needs league_settings, game_environment, weather and weekly_projections (each kicker's team that
+# Needs league_settings, game_environment and weekly_projections (each kicker's team that
 # week); weekly_player_context and optimal_lineup both rank kickers on it.
 run src.gold.kicker_punter_weekly
 # schedule_strength reads weekly_stats and schedules (silver), league_settings (first tier) and
