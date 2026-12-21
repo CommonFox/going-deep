@@ -109,9 +109,12 @@ def trade_inputs_payload(
         status_by = dict(zip(injuries["player_id"], injuries["injury_status"]))
         source_by = dict(zip(injuries["player_id"], injuries["injury_status_source"]))
     weeks = list(range(week, LAST_WEEK + 1))
+    # The one filter Suggested Trades also scores from: a reported Out/IR player's first week has
+    # no number, so the calculator cannot disagree with the scan about the same package.
     points_by = {
         (row.player_id, int(row.week)): float(row.points)
-        for row in projections.itertuples() if pd.notna(row.points)
+        for row in scoring_projections(projections, injuries, week).itertuples()
+        if pd.notna(row.points)
     }
 
     def injury(player_id):
@@ -121,7 +124,7 @@ def trade_inputs_payload(
     def source(player_id):
         return None if injury(player_id) is None else source_by.get(player_id)
 
-    out = reported_unavailable(injuries)
+    out = reported_unavailable(injuries)  # only to explain a missing first week, never to score
 
     def unavailable(player_id) -> bool:
         return player_id is not None and player_id in out
@@ -129,12 +132,7 @@ def trade_inputs_payload(
     def points(player_id) -> list:
         if player_id is None or pd.isna(player_id):
             return [None] * len(weeks)
-        found = [points_by.get((player_id, w)) for w in weeks]
-        # A reported Out/IR week has no number: he seats nowhere and scores nothing, whatever a
-        # source still carries. Later weeks are untouched.
-        if unavailable(player_id):
-            found[0] = None
-        return found
+        return [points_by.get((player_id, w)) for w in weeks]
 
     def unprojected(player_id, projected: list) -> list[int]:
         skip = byes.get(player_id, set()) if player_id is not None else set()

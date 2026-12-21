@@ -85,10 +85,12 @@ function gamescriptLean(value: string | null | undefined): DetailField {
   return { label, value: GAMESCRIPT_LABELS[value] ?? value }
 }
 
-// #163: the same formatter backs the Lineup table's rank/tier column (lineupColumns.tsx) and this
-// panel's own field below, so the two can never disagree on one player/week. `weekly_position_rank`
-// is nulled by weekly_player_context.py itself for a player with no projection that week — "last
-// place, arbitrarily" isn't a fact worth reporting, so that reads as unknown rather than "rank 0".
+// #163: the Weekly Rankings table and the detail panel read `weekly_position_rank`/`_tier` through
+// this one formatter, so they cannot disagree on one player/week. The Lineup page reads the model's
+// rank instead: its route rewrites each row with `withLineupRank` (below) before both its tables
+// and its panels see it. `weekly_position_rank` is nulled by weekly_player_context.py itself for a
+// player with no projection that week — "last place, arbitrarily" isn't a fact worth reporting, so
+// that reads as unknown rather than "rank 0".
 export function weeklyRankTier(row: WeeklyPlayerContextRow | undefined): string {
   if (row?.weekly_position_rank == null || row?.weekly_position_tier == null) return UNKNOWN
   return `${row.position}${row.weekly_position_rank} · tier ${row.weekly_position_tier}`
