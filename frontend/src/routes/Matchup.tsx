@@ -14,7 +14,7 @@ import { EmptyState } from '../components/EmptyState/EmptyState'
 import { LoadingState } from '../components/LoadingState/LoadingState'
 import { ErrorState } from '../components/ErrorState/ErrorState'
 import { isAvailable } from '../lib/manifest'
-import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
+import { fetchTable } from '../lib/exportFetch'
 import {
   MATCHUP_WEEKS,
   flagLines,
@@ -56,9 +56,7 @@ export function Matchup() {
           MATCHUP_WEEKS.filter((week) =>
             isAvailable(manifest, 'matchup_projection', { league_key: leagueKey, season, week }),
           ).map((week) =>
-            fetchExportFile<MatchupRow[]>(
-              tableFilePath('matchup_projection', { league_key: leagueKey, season, week }),
-            ),
+            fetchTable<MatchupRow[]>(manifest, 'matchup_projection', { league_key: leagueKey, season, week }),
           ),
         )
         finish({ status: 'ready', rows: files.flat(), season })

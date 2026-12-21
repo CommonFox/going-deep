@@ -3,6 +3,7 @@
  * no projection on either side, totals only (roadmap #136), no win probability or verdict (#114).
  */
 import { describe, expect, it } from 'vitest'
+import { manifestPointer } from './fixtures'
 import { MATCHUP_WEEKS, flagLines, matchupSeason, sortedByWeek, stateLine, totalLabel, type MatchupRow } from './matchup'
 
 function row(overrides: Partial<MatchupRow> = {}): MatchupRow {
@@ -92,7 +93,7 @@ describe('matchupSeason', () => {
   })
   it('reads the season off the selected league’s own matchup files in the manifest', () => {
     const manifest = {
-      built_at: '', schema_version: 1,
+      ...manifestPointer, built_at: '', schema_version: 2,
       available: [entry('espn', 2025, 16), entry('sleeper', 2026, 16), entry('sleeper', 2026, 15, 'optimal_lineup')],
     }
     expect(matchupSeason(manifest, 'sleeper')).toBe(2026)

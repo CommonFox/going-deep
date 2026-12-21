@@ -391,7 +391,9 @@ def _publish(monkeypatch, tmp_path, tables: dict) -> tuple[dict, dict]:
     monkeypatch.setattr(matchup, "q", fake_q)
     monkeypatch.setattr(export, "EXPORT_PATH", tmp_path)
     available = export.write_table("matchup_projection", matchup.matchup_frame())
-    manifest = build_manifest(available, 1, "now")
+    manifest = build_manifest(
+        available, 2, "now", commit="abc1234", tables=["matchup_projection"], current_week=[],
+    )
     week16 = json.loads((tmp_path / "matchup_projection" / "espn" / "2026-16.json").read_text())
     return manifest, week16[0]
 

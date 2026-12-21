@@ -53,6 +53,7 @@ export const TOOLS: RegisteredTool[] = [
     section: 'my-league',
     weekly: false,
     component: Matchup,
+    table: 'matchup_projection',
   },
   {
     path: '/viewing-guide',
