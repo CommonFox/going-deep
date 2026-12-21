@@ -29,7 +29,7 @@ def _base() -> duckdb.DuckDBPyConnection:
         starters_at_position BIGINT)""")
     con.execute("INSERT INTO draft_board VALUES ('espn', '00-A', 'ppr', NULL, '11', 'WR', 90, 20)")
     con.execute("INSERT INTO draft_board VALUES ('espn', '00-B', 'ppr', NULL, '12', 'WR', 90, 20)")
-    con.execute("""CREATE TABLE weekly_projections (player_id VARCHAR, season BIGINT, week BIGINT,
+    con.execute("""CREATE TABLE weekly_projections (player_id VARCHAR, sleeper_id VARCHAR, season BIGINT, week BIGINT,
         scoring VARCHAR, sleeper_points DOUBLE, fantasypros_rank_ecr BIGINT,
         fantasypros_pos_rank VARCHAR)""")
     con.execute("""CREATE TABLE espn_weekly_projections (espn_id BIGINT, season BIGINT,

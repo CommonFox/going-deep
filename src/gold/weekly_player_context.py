@@ -145,7 +145,7 @@ with_team AS (
     FROM base
     LEFT JOIN identity
         ON identity.league_key = base.league_key AND identity.player_id = base.player_id
-    LEFT JOIN team_byes ON team_byes.team = identity.team
+    LEFT JOIN team_byes ON team_byes.team = COALESCE(base.team, identity.team)
 ),
 with_game AS (
     SELECT

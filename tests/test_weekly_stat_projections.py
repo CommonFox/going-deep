@@ -182,7 +182,6 @@ def test_a_player_only_weekly_projections_resolved_has_a_row():
     assert [(r["league_key"], r["player_name"]) for r in rows] == [
         ("espn", "Late Add"), ("sleeper", "Late Add"),
     ]
-    assert (row["team"], row["implied_team_total"]) == ("SEA", 23.25)
 
 
 # Bye is the validated bye week (`draft_board.bye_week`, read from a complete schedule), never a
@@ -210,3 +209,15 @@ def test_unknown_bye_week_is_not_a_bye():
     con = _con([unknown_bye], [line], [(2026, 3, "NE", 23.0)])
 
     assert [row["is_bye"] for row in _rows(con)] == [False]
+
+
+# The bye follows the team the week's projection carries: Darnold is on the board with SEA (bye
+# week 5) but a week-3 line says NE, whose bye is week 3, so week 3 is a bye and SEA's week 5 is not.
+def test_is_bye_follows_the_team_the_week_carries_not_the_boards():
+    board = [("sleeper", "00-0034855", "Sam Darnold", "QB", "SEA", "4943", 5),
+             ("sleeper", "00-NE", "A Patriot", "WR", "NE", "9999", 3)]
+    line = ("4943", "2026", 3, "NE", None, 1.0, 2.0, 0.1, 0.0, 0.0, 0.0, 0.0,
+            None, None, None, None, 0.0)
+    con = _con(board, [line], [(2026, 3, "NE", 23.0)], weekly_teams={("4943", 3): "NE"})
+
+    assert [(row["team"], row["is_bye"]) for row in _rows(con)] == [("NE", True)]

@@ -569,3 +569,27 @@ def test_game_is_bye_is_the_teams_validated_bye_week_only():
 
     assert got == {("P1", 3): False, ("P1", 4): True, ("P2", 4): False, ("P3", 4): False,
                    ("P4", 4): True}
+
+
+# 18. The bye follows the team the week's projection carries, not the board's preseason team: P1 is
+#     on the board with BAL (bye week 4) but moved to CLE (bye week 9), so week 4 is no bye for him
+#     and week 9 is. Captain's choice on the bye-label review.
+def test_game_is_bye_follows_the_team_a_player_is_on_that_week():
+    con = _con(
+        weekly_projections=_rows(
+            _WP_DEFAULTS,
+            {"player_id": "P1", "week": 4, "team": "CLE"},
+            {"player_id": "P1", "week": 9, "team": "CLE"},
+        ),
+        draft_board=_rows(
+            _DB_DEFAULTS,
+            {"bye_week": 4},
+            {"player_id": "P5", "team": "CLE", "bye_week": 9},
+        ),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(_GE_DEFAULTS, {"week": 5, "team": "CLE", "opponent": "PIT"}),
+    )
+
+    got = {(r["player_id"], r["week"]): (r["team"], r["game_is_bye"]) for r in _out(con)}
+
+    assert got == {("P1", 4): ("CLE", False), ("P1", 9): ("CLE", True)}

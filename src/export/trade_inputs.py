@@ -63,6 +63,28 @@ def espn_limits(league: pd.Series) -> dict:
     }
 
 
+def player_bye_weeks(weekly_teams: pd.DataFrame, team_byes: dict[str, int]) -> dict[str, set[int]]:
+    """player_id -> the weeks his team has no game, from the team he is on each week.
+
+    `weekly_teams` is `(player_id, week, team)` from `weekly_projections`, `team_byes` the validated
+    bye week of each team. A team's bye week counts for a player only when it is the team he holds
+    that week: the latest team he has a row for at or before it, else his earliest after it. So a
+    player who moved before his old team's bye does not get that bye, and one with no team or a
+    team without a validated bye has none: his missing weeks stay unknown, never become byes."""
+    byes: dict[str, set[int]] = {}
+    bye_weeks = sorted(set(team_byes.values()))
+    rows = weekly_teams.dropna(subset=["team"]).sort_values("week")
+    for player_id, group in rows.groupby("player_id"):
+        weeks = group["week"].tolist()
+        teams = group["team"].tolist()
+        for bye in bye_weeks:
+            held = [t for w, t in zip(weeks, teams) if w <= bye]
+            team = held[-1] if held else teams[0]
+            if team_byes.get(team) == bye:
+                byes.setdefault(player_id, set()).add(bye)
+    return byes
+
+
 def reported_unavailable(injuries: pd.DataFrame | None) -> set:
     """player_ids whose Out/IR-type status is a report for the as-of week itself, not a label
     carried forward from an earlier week (`reported` false)."""

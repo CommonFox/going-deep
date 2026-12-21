@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from src.export.trade_inputs import (
+    player_bye_weeks,
     scoring_projections,
     check_budget,
     espn_limits,
@@ -245,3 +246,34 @@ def test_scoring_projections_drops_only_a_reported_unavailable_players_as_of_wee
     assert sorted(zip(got["player_id"], got["week"])) == [
         ("00-C", 16), ("00-E", 15), ("00-F", 15),
     ]
+
+
+# 8. A player's bye is the bye of the team he is on that week (`weekly_projections.team`), not the
+#    team the preseason board carried: a player who moved from a team with a week-7 bye to one with
+#    a week-10 bye has week 10, never week 7. Captain's choice on the bye-label review.
+def weekly_teams(*rows: tuple) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["player_id", "week", "team"])
+
+
+TEAM_BYES = {"BUF": 7, "KC": 10, "DAL": 7}
+
+
+def test_a_moved_player_gets_the_bye_of_the_team_he_is_on_that_week():
+    weekly = weekly_teams(
+        ("00-M", 2, "BUF"), ("00-M", 3, "BUF"), ("00-M", 6, "KC"), ("00-M", 8, "KC"),
+        ("00-S", 2, "BUF"), ("00-S", 8, "BUF"),
+    )
+
+    assert player_bye_weeks(weekly, TEAM_BYES) == {"00-M": {10}, "00-S": {7}}
+
+
+def test_a_player_who_moves_after_a_bye_keeps_that_bye_and_not_the_new_teams_earlier_one():
+    weekly = weekly_teams(("00-L", 5, "BUF"), ("00-L", 8, "BUF"), ("00-L", 11, "KC"))
+
+    assert player_bye_weeks(weekly, TEAM_BYES) == {"00-L": {7}}
+
+
+def test_a_player_with_no_team_or_an_unknown_team_has_no_bye():
+    weekly = weekly_teams(("00-N", 3, None), ("00-U", 3, "XXX"))
+
+    assert player_bye_weeks(weekly, TEAM_BYES) == {}

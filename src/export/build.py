@@ -30,7 +30,7 @@ from src.export.current_week import resolve_current_week
 from src.export.manifest import build_manifest
 from src.export.shape import partition_by_key, to_json_rows
 from src.export.trade_inputs import (
-    check_budget, espn_limits, sleeper_limits, trade_inputs_payload,
+    check_budget, espn_limits, player_bye_weeks, sleeper_limits, trade_inputs_payload,
 )
 from src.export.trade_suggestions import render, trade_suggestions_payload
 from src.gold.draft_board import _scoring_basis
@@ -96,18 +96,23 @@ def _write_json(path: Path, payload) -> None:
 
 
 def _bye_weeks(season: int) -> dict[str, set[int]]:
-    """player_id -> his team's validated bye week: `draft_board.bye_week` is read from a complete
-    schedule (every team exactly one), and is looked up here by team, so a player is given the bye
-    of the team the board carries for him. A player with no team or no bye week has none, so his
-    missing weeks stay unknown rather than become byes."""
-    frame = q(
-        "SELECT DISTINCT db.player_id, tb.bye_week FROM draft_board db "
-        "JOIN (SELECT team, ANY_VALUE(bye_week) AS bye_week FROM draft_board "
-        "      WHERE season = ? AND team IS NOT NULL AND bye_week IS NOT NULL GROUP BY team) tb "
-        "  ON tb.team = db.team WHERE db.season = ?",
-        [season, season],
+    """player_id -> the weeks his team has no game: `draft_board.bye_week` is the validated bye of
+    each team (read from a complete schedule, one per team), and a player is given the bye of the
+    team `weekly_projections` says he is on that week, so a mid-season mover is not given his old
+    team's bye. A player with no team or no bye week has none."""
+    team_byes = q(
+        "SELECT team, ANY_VALUE(bye_week) AS bye_week FROM draft_board "
+        "WHERE season = ? AND team IS NOT NULL AND bye_week IS NOT NULL GROUP BY team",
+        [season],
     )
-    return {row.player_id: {int(row.bye_week)} for row in frame.itertuples()}
+    weekly = q(
+        "SELECT DISTINCT player_id, week, team FROM weekly_projections "
+        "WHERE season = ? AND team IS NOT NULL",
+        [season],
+    )
+    return player_bye_weeks(
+        weekly, {row.team: int(row.bye_week) for row in team_byes.itertuples()}
+    )
 
 
 def _trade_inputs_files() -> list[tuple[Path, str, dict]]:

@@ -12,7 +12,7 @@ Cases:
 
 import duckdb
 
-from src.gold.weekly_projections import _BUILD_SQL
+from src.gold.weekly_projections import _build_sql
 from src.silver.players import merge_name
 from src.silver.teams import normalize_team
 
@@ -24,20 +24,21 @@ def _con(sleeper_points, espn_points) -> duckdb.DuckDBPyConnection:
     con.execute("CREATE TABLE sleeper_nfl_state (week BIGINT)")
     con.execute("INSERT INTO sleeper_nfl_state VALUES (15)")
     con.execute("""CREATE TABLE draft_board (player_id VARCHAR, player_name VARCHAR,
-        position VARCHAR, sleeper_id VARCHAR, espn_id VARCHAR)""")
-    con.execute("INSERT INTO draft_board VALUES ('00-EWERS', 'Quinn Ewers', 'QB', '9001', '4567')")
-    con.execute("CREATE TABLE ids (gsis_id VARCHAR, merge_name VARCHAR, position VARCHAR)")
+        position VARCHAR, team VARCHAR, sleeper_id VARCHAR, espn_id VARCHAR)""")
+    con.execute("INSERT INTO draft_board VALUES ('00-EWERS', 'Quinn Ewers', 'QB', 'MIA', '9001', '4567')")
+    con.execute("CREATE TABLE ids (gsis_id VARCHAR, sleeper_id VARCHAR, name VARCHAR, merge_name VARCHAR, position VARCHAR, db_season BIGINT)")
     for table in ("qb", "rb", "wr", "te", "k", "dst"):
         con.execute(f"""CREATE TABLE fantasypros_weekly_rankings_{table} (player_name VARCHAR,
             player_team_id VARCHAR, week BIGINT, rank_ecr BIGINT, pos_rank VARCHAR)""")
     con.execute("""CREATE TABLE sleeper_projections (sleeper_id VARCHAR, season VARCHAR,
-        week BIGINT, pts_ppr DOUBLE, pts_half_ppr DOUBLE)""")
-    con.execute("INSERT INTO sleeper_projections VALUES ('9001', '2026', 15, ?, ?)",
+        week BIGINT, team VARCHAR, position VARCHAR, pts_ppr DOUBLE, pts_half_ppr DOUBLE)""")
+    con.execute("CREATE TABLE sleeper_players (player_id VARCHAR, team VARCHAR)")
+    con.execute("INSERT INTO sleeper_projections VALUES ('9001', '2026', 15, 'MIA', 'QB', ?, ?)",
                 [sleeper_points, sleeper_points])
     con.execute("""CREATE TABLE espn_weekly_projections (espn_id BIGINT, position VARCHAR,
         season BIGINT, week BIGINT, projected_points DOUBLE)""")
     con.execute("INSERT INTO espn_weekly_projections VALUES (4567, 'QB', 2026, 15, ?)", [espn_points])
-    con.execute(_BUILD_SQL)
+    con.execute(_build_sql())
     return con
 
 
