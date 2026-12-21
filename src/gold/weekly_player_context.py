@@ -30,13 +30,14 @@ one. `dvp_` and not `matchup_`: CONTEXT.md reserves **Matchup** for a head-to-he
 and carves out **Defense vs. position** specifically to stop the drift onto it, while allowing "DvP"
 as code shorthand.
 
-## Identity and team: through `draft_board`, not a second crosswalk
+## Identity and team: the week's own team, the draft board only as a last resort
 
-`weekly_projections` carries no `team` column, but `game_environment` is keyed on (season, week,
-team) and needs one to join on. `draft_board` already resolved one per (league_key, player_id) —
-including defenses, whose `team` is their own player_id — so this reads it from there rather than
-building a second identity pass, the same reuse `weekly_projections` itself makes of `draft_board`
-for `sleeper_id`/`espn_id`.
+`game_environment` is keyed on (season, week, team) and needs one to join on. `weekly_projections`
+carries it per player-week, taken from that week's Sleeper projection (normalized), then
+`sleeper_players`, then the preseason `draft_board`, so a player who changed teams after the draft
+joins the game his new team plays. The draft board's team is read here only for a row
+`weekly_projections` left without one — it is the preseason team, and the table's own docstring
+says why that is the wrong one to prefer.
 
 ## The five joins, each on the key its own table is actually built around
 
@@ -53,7 +54,8 @@ for `sleeper_id`/`espn_id`.
   either side and both leagues' rows for the same player-week get identical figures.
 - `weekly_outcome_rates` — on (league_key, player_id, season, week): the two leagues can and do
   differ here, since a player's own scoring history is rescored under each league's coefficients.
-- `draft_board` — on (league_key, player_id), for `team` alone, as above.
+- `draft_board` — on (league_key, player_id), for `team` alone, and only when `weekly_projections`
+  has none for the row.
 
 Every one of the five is a LEFT JOIN. Missing inputs are the normal case here, not an error, for
 the same reasons those tables' own docstrings give — a defense's own season opener, a player not
@@ -117,7 +119,7 @@ base AS (
     JOIN league_scoring_basis lsb ON lsb.scoring = wp.scoring
 ),
 with_team AS (
-    SELECT base.*, identity.team
+    SELECT base.* EXCLUDE (team), COALESCE(base.team, identity.team) AS team
     FROM base
     LEFT JOIN identity
         ON identity.league_key = base.league_key AND identity.player_id = base.player_id

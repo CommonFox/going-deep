@@ -350,7 +350,9 @@ def build_league_rosters(as_of_override: str | int | None = None) -> None:
     )
     league = attach_player_ids(
         league,
-        q("SELECT sleeper_id, ANY_VALUE(player_id) AS player_id FROM draft_board "
+        q("SELECT sleeper_id, ANY_VALUE(player_id) AS player_id FROM ("
+          "SELECT sleeper_id, player_id FROM draft_board UNION ALL "
+          "SELECT sleeper_id, player_id FROM weekly_projections) "
           "WHERE sleeper_id IS NOT NULL GROUP BY sleeper_id"),
         q("SELECT espn_id, ANY_VALUE(player_id) AS player_id FROM draft_board "
           "WHERE espn_id IS NOT NULL GROUP BY espn_id"),

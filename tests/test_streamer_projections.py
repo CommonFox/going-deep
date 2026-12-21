@@ -162,3 +162,19 @@ def test_no_players_gives_an_empty_table_with_the_full_column_set():
         "league_key", "season", "as_of_week", "player_id", "player_name", "position", "team",
         "target_week", "opponent", "is_bye", "sleeper_points", "inhouse_points",
     ]
+
+
+# (GOD-54, current team) A kicker who changes teams after the as-of week has each target week
+# looked up under that week's own team: week 16 is SF's game against BUF, not a KC bye.
+def test_each_target_week_uses_the_team_the_player_is_on_that_week():
+    board = players(("k1", "A Kicker", "K", "KC"))
+    weekly = pd.DataFrame(
+        [("k1", 15, 9.0, "KC"), ("k1", 16, 7.5, "SF")],
+        columns=["player_id", "week", "sleeper_points", "team"],
+    )
+
+    rows = run(board, weekly, as_of_week=15).set_index("target_week")
+
+    assert (rows.loc[15, "opponent"], rows.loc[15, "team"]) == ("LA", "KC")
+    assert (rows.loc[16, "opponent"], rows.loc[16, "team"]) == ("BUF", "SF")
+    assert not rows.loc[16, "is_bye"] and rows.loc[16, "sleeper_points"] == 7.5

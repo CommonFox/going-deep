@@ -70,11 +70,12 @@ other unlisted type would be, never a special case. ESPN: `type IN ('WAIVER', 'F
 `status = 'EXECUTED'` on the transaction, exploded from its `items` struct list — a `'ROSTER'`-type
 transaction (a lineup move, not a roster add/drop at all) or a trade never enters the window.
 
-## Identity: the same crosswalk `waiver_rankings.py`/`drop_candidates.py` already built off `draft_board`
+## Identity: `draft_board`'s crosswalk, without the weekly ids
 
 Neither platform's own ID is the warehouse's canonical `player_id` (gsis_id, or a team abbreviation
-for `DST`) — both are resolved through `draft_board.sleeper_id`/`espn_id`, the identical crosswalk
-those two tables use, rather than re-derived a third time. A platform ID `draft_board` never priced
+for `DST`) — both are resolved through `draft_board.sleeper_id`/`espn_id`. `waiver_rankings` and
+`drop_candidates` also union in the Sleeper ids `weekly_projections` resolved beyond the board;
+this table does not, so such a player keeps a null `player_id` here. A platform ID `draft_board` never priced
 (a deep bench player nobody's board bothered pricing at draft time) still gets a row: `player_id`
 rides along as a nullable enrichment column, exactly as `waiver_rankings`/`drop_candidates` already
 treat this same gap, rather than the row disappearing because identity resolution came up empty.

@@ -23,7 +23,8 @@ A game with neither is treated as not cold.
 ## Who gets a row
 
 The players a team's roster lists as active at K or P that week (the latest roster for a week not
-yet published). A bye, or a game with no betting line yet, produces no row — never a zero.
+yet published). A bye, or a game with no betting line yet, produces no row — never a zero. The game priced is the one
+for the team `weekly_projections` has the player on that week, since the roster lags a move.
 """
 
 from pathlib import Path
@@ -116,6 +117,23 @@ def current_specialists(rosters: pd.DataFrame, week: int) -> pd.DataFrame:
     return active[["team", "position", "player_id", "player_name"]].reset_index(drop=True)
 
 
+def resolve_week_teams(players: pd.DataFrame, week: int, weekly_teams: pd.DataFrame) -> pd.DataFrame:
+    """`players` with `team` replaced by the team `weekly_projections` puts each on in `week`.
+
+    The roster feed decides who is eligible but lags a move: the latest earlier roster still names
+    the old team, whose game would then be priced. A player `weekly_projections` has no team for
+    keeps the roster's.
+    """
+    resolved = dict(
+        zip(
+            weekly_teams.loc[weekly_teams["week"] == week, "player_id"],
+            weekly_teams.loc[weekly_teams["week"] == week, "team"],
+        )
+    )
+    teams = players["player_id"].map(resolved)
+    return players.assign(team=teams.where(teams.notna(), players["team"]))
+
+
 def _team_games(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     games = con.sql("""
         SELECT game_id, season, week, team, opponent, roof, temp, total_line, implied_team_total
@@ -184,6 +202,9 @@ def build_kicker_punter_weekly() -> None:
     con = duckdb.connect(str(WAREHOUSE_PATH))
     leagues = con.sql("SELECT * FROM league_settings").df()
     games = _team_games(con)
+    weekly_teams = con.sql(
+        "SELECT DISTINCT player_id, week, team FROM weekly_projections WHERE team IS NOT NULL"
+    ).df()
 
     frames = []
     reports = []
@@ -200,7 +221,9 @@ def build_kicker_punter_weekly() -> None:
             history, projected = _season_projections(con, league, position, games)
             for week, group in projected.groupby("week"):
                 players = current_specialists(rosters, week)
-                players = players[players["position"] == position]
+                players = resolve_week_teams(
+                    players[players["position"] == position], week, weekly_teams
+                )
                 frames.append(group.merge(players, on="team").assign(league_key=league["league_key"]))
             reports.append((league["league_key"], position, history))
 

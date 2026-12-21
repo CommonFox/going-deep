@@ -71,8 +71,9 @@ def streamer_rows(
     """One league's streamer rows.
 
     `players` is the league's K, DST and P identities (`player_id`, `player_name`, `position`,
-    `team`); `sleeper` is `weekly_projections` already narrowed to the league's scoring basis
-    (`player_id`, `week`, `sleeper_points`); `inhouse` is the league's `kicker_punter_weekly`
+    `team`, the fallback for a week `sleeper` has no team for); `sleeper` is `weekly_projections`
+    already narrowed to the league's scoring basis (`player_id`, `week`, `sleeper_points`, and
+    optionally `team`, the team that week's projection puts him on); `inhouse` is the league's `kicker_punter_weekly`
     (`player_id`, `week`, `projected_points`); `schedule` is the season's `week`/`home_team`/
     `away_team`.
     """
@@ -84,6 +85,14 @@ def streamer_rows(
             sleeper["player_id"], sleeper["week"], sleeper["sleeper_points"]
         )
     }
+    team_by = (
+        {
+            (player, int(week)): team
+            for player, week, team in zip(sleeper["player_id"], sleeper["week"], sleeper["team"])
+            if team is not None and not pd.isna(team)
+        }
+        if "team" in sleeper else {}
+    )
     inhouse_by = {
         (player, int(week)): points
         for player, week, points in zip(
@@ -93,8 +102,9 @@ def streamer_rows(
 
     rows = []
     for player in players[players["position"].isin(STREAMER_POSITIONS)].itertuples():
-        team = normalize_team(player.team) if player.team is not None and not pd.isna(player.team) else None
+        fallback = normalize_team(player.team) if player.team is not None and not pd.isna(player.team) else None
         for week in range(as_of_week, LAST_FANTASY_WEEK + 1):
+            team = team_by.get((player.player_id, week), fallback)
             opponent = opponents.get((team, week))
             # A week nobody plays at all (schedule not published yet) is not a bye for anyone.
             is_bye = team is not None and week in played_weeks and opponent is None
@@ -127,12 +137,21 @@ def build_streamer_projections() -> None:
         scoring = _scoring_basis(league)
         players = con.execute(
             "SELECT player_id, ANY_VALUE(player_name) AS player_name, position, "
-            "ANY_VALUE(team) AS team FROM draft_board "
-            "WHERE league_key = ? AND position IN ('K', 'DST', 'P') "
-            "GROUP BY player_id, position", [league_key],
+            "ANY_VALUE(team) AS team FROM ("
+            "  SELECT player_id, player_name, position, team FROM draft_board "
+            "  WHERE league_key = ? "
+            "  UNION ALL "
+            "  SELECT player_id, player_name, position, team FROM weekly_projections "
+            "  WHERE season = ? AND week = ? "
+            "    AND player_id NOT IN (SELECT player_id FROM draft_board WHERE league_key = ?) "
+            # A league that starts no punter has none on its board; adding every weekly punter would
+            # put a page of rows on it that it can never use.
+            "    AND position IN (SELECT position FROM draft_board WHERE league_key = ?)"
+            ") WHERE position IN ('K', 'DST', 'P') GROUP BY player_id, position",
+            [league_key, season, int(as_of_week), league_key, league_key],
         ).df()
         sleeper = con.execute(
-            "SELECT player_id, week, sleeper_points FROM weekly_projections "
+            "SELECT player_id, week, sleeper_points, team FROM weekly_projections "
             "WHERE season = ? AND scoring = ? AND position IN ('K', 'DST', 'P')",
             [season, scoring],
         ).df().drop_duplicates(["player_id", "week"])
