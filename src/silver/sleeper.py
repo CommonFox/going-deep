@@ -181,21 +181,19 @@ _BRACKET_COLUMNS = ["r", "m", "t1", "t1_w", "t1_l", "t2", "t2_w", "t2_l", "w", "
 
 
 def flatten_bracket(data: list[dict]) -> pd.DataFrame:
-    """One row per bracket match. A side (`t1`, `t2`) is either a roster id, or — until the earlier
-    match is decided — `{"w": match}` / `{"l": match}`, the winner or loser of that match; those
-    land in `t1_w`/`t1_l`/`t2_w`/`t2_l` and leave `t1`/`t2` null. `w`/`l` are the winning and losing
-    roster once the match is decided; `p` is the place a final-round match decides."""
+    """One row per bracket match, in Sleeper's documented shape: `t1`/`t2` are roster ids, null
+    until the earlier match is decided, and `t1_from`/`t2_from` are `{"w": match}` / `{"l": match}`,
+    the winner or loser of that match; those land in `t1_w`/`t1_l`/`t2_w`/`t2_l`. `w`/`l` are the
+    winning and losing roster once the match is decided; `p` is the place a final-round match
+    decides."""
     rows = []
     for match in data:
         row = {column: match.get(column) for column in ("r", "m", "w", "l", "p")}
         for side in ("t1", "t2"):
-            value = match.get(side)
-            if isinstance(value, dict):
-                row[side] = None
-                row[f"{side}_w"] = value.get("w")
-                row[f"{side}_l"] = value.get("l")
-            else:
-                row[side], row[f"{side}_w"], row[f"{side}_l"] = value, None, None
+            source = match.get(f"{side}_from") or {}
+            row[side] = match.get(side)
+            row[f"{side}_w"] = source.get("w")
+            row[f"{side}_l"] = source.get("l")
         rows.append(row)
     return pd.DataFrame(rows, columns=_BRACKET_COLUMNS).astype("Int64")
 

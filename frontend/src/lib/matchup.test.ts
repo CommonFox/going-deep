@@ -56,7 +56,7 @@ describe('stateLine', () => {
   })
   it('says an eliminated team is out', () => {
     expect(stateLine(row({ state: 'eliminated', opponent_name: null, my_total: null }))).toBe(
-      'Eliminated — no playoff matchup this week.',
+      'Eliminated — out of the championship bracket.',
     )
   })
 })

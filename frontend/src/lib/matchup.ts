@@ -44,7 +44,7 @@ export function stateLine(row: MatchupRow): string {
     case 'bye':
       return 'Bye — no opponent this week.'
     case 'eliminated':
-      return 'Eliminated — no playoff matchup this week.'
+      return 'Eliminated — out of the championship bracket.'
     case 'pending':
       return 'Opponent not set yet — the league lists it once the round before is decided.'
   }

@@ -27,6 +27,7 @@ from src.gold.matchup import (
     week_state,
 )
 from src.gold.optimal_lineup import apply_specialist_projections
+from src.silver.sleeper import flatten_bracket
 
 SLOTS = {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "K": 1, "DST": 1, "P": 0}
 
@@ -126,16 +127,20 @@ def bracket(*rows: dict) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=columns)
 
 
-# An invented six-team bracket, week 15 = round 1. Seeds 1 and 2 (rosters 1, 2) have the round-1
-# bye; 3 beat 6; 4 v 5 is still being played; the round-2 side of the 3-v-6 winner is known.
-BRACKET = bracket(
+# An invented six-team bracket in the shape Sleeper documents, week 15 = round 1: `t1`/`t2` are null
+# until the earlier match fills them in, and `t1_from`/`t2_from` name that match. Seeds 1 and 2
+# (rosters 1, 2) have the round-1 bye; 3 beat 6; 4 v 5 is still being played. Match 3's second
+# side is the decided match 1's winner that Sleeper has not filled in yet — the live week-16 case.
+BRACKET = flatten_bracket([
     {"r": 1, "m": 1, "t1": 3, "t2": 6, "w": 3, "l": 6},
-    {"r": 1, "m": 2, "t1": 4, "t2": 5},
-    {"r": 2, "m": 3, "t1": 1, "t2_w": 1},
-    {"r": 2, "m": 4, "t1": 2, "t2_w": 2},
-    {"r": 3, "m": 5, "t1_w": 3, "t2_w": 4},
-    {"r": 3, "m": 6, "t1_l": 3, "t2_l": 4},
-)
+    {"r": 1, "m": 2, "t1": 4, "t2": 5, "w": None, "l": None},
+    {"r": 2, "m": 3, "t1": 1, "t2": None, "t2_from": {"w": 1}, "w": None, "l": None},
+    {"r": 2, "m": 4, "t1": 2, "t2": None, "t2_from": {"w": 2}, "w": None, "l": None},
+    {"r": 3, "m": 5, "t1": None, "t1_from": {"w": 3}, "t2": None, "t2_from": {"w": 4},
+     "w": None, "l": None, "p": 1},
+    {"r": 3, "m": 6, "t1": None, "t1_from": {"l": 3}, "t2": None, "t2_from": {"l": 4},
+     "w": None, "l": None, "p": 3},
+])
 
 
 def test_bracket_pairs_only_sides_the_platform_has_resolved_and_lists_round_one_byes():
