@@ -614,8 +614,8 @@ rebuild to the deployed site, and why.
    (the flat script from before generations) has finished, because it overwrites the shared flat
    files without the new lock and writes some tables after the root manifest, so a legacy run
    landing after the first schema 2 switch is not a safe fallback; (3) only then the first schema 2
-   publish.    **One designated publisher per store:** the first publish records its computer's name (or
-   `GOING_DEEP_PUBLISHER`) in the store as `publisher.json`, and a publish from any other computer
+   publish.    **One designated publisher per store:** the first publish records its name, `GOING_DEEP_PUBLISHER`
+   (required, never the hostname), in the store as `publisher.json`, and a publish from any other computer
    is refused before it writes anything; `python scripts/publish_export.py --designate` hands the
    role over. Worktrees of the designated computer take turns through one per-computer lock. Blobs left at the store root by the earlier flat layout are outside the
    two-generation count and never touched by the publisher; deleting them is cleanup for the crew

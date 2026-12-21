@@ -18,6 +18,11 @@ sys.path.insert(0, "scripts")
 publish = importlib.import_module("publish_export")
 
 
+@pytest.fixture(autouse=True)
+def _designated_name(monkeypatch):
+    monkeypatch.setenv("GOING_DEEP_PUBLISHER", "mac-a")
+
+
 class FakeStore:
     def __init__(self, fail_on_put: int | None = None, drop: str | None = None):
         self.blobs: dict[str, bytes] = {}
@@ -521,3 +526,14 @@ def test_a_compact_iso_timestamp_is_refused(tmp_path):
 
     with pytest.raises(RuntimeError, match="built_at"):
         publish.publish_export(tmp_path, FakeStore())
+
+
+def test_publisher_name_unset_is_refused_before_any_write(tmp_path, monkeypatch):
+    """The designation must not depend on the hostname, which macOS changes with the network
+    (GOD-69 publisher-name-stable)."""
+    monkeypatch.delenv("GOING_DEEP_PUBLISHER")
+    write_export(tmp_path, "G1")
+    store = FakeStore()
+    with pytest.raises(RuntimeError, match="GOING_DEEP_PUBLISHER"):
+        publish.publish_export(tmp_path, store=store)
+    assert store.put_log == []

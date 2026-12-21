@@ -24,7 +24,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import socket
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -192,7 +191,12 @@ def _listed_files(export_path: Path, manifest: dict) -> dict[str, Path]:
 
 
 def publisher_name() -> str:
-    return os.environ.get("GOING_DEEP_PUBLISHER") or socket.gethostname()
+    """Read only from the environment: a hostname changes with the network on a Mac without a
+    fixed HostName, which would refuse the designated computer on itself."""
+    name = os.environ.get("GOING_DEEP_PUBLISHER")
+    if not name:
+        raise RuntimeError("set GOING_DEEP_PUBLISHER (see .env.example) to name this publisher.")
+    return name
 
 
 HANDOVER_GRACE = timedelta(hours=1)

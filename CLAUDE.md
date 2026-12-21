@@ -50,8 +50,9 @@ Dependencies are pinned in `requirements.txt` — keep it in sync when adding ne
   - `src/export/` — the third part of `src/` that is not a medallion layer, and the only one that
     is neither live nor network-facing: it reads no raw file, hits no network, and writes nothing
     back to DuckDB. `src/export/build.py` is the runnable edge and the only module here that
-    touches the world — reads through `src/query.py`, writes JSON files under `data/export/` for
-    the React SPA (#111) to fetch statically. Every other module is pure: an already-queried frame
+    reads the warehouse — through `src/query.py` — and writes JSON files under `data/export/` for
+    the React SPA (#111) to fetch statically; `src/export/lock.py` also takes file locks in the
+    export folder and the system temp folder. Every other module is pure: an already-queried frame
     in, JSON-ready rows or a manifest dict out. Runs as the tail of `scripts/build_warehouse.sh`,
     after every gold table it reads from, so the export can never drift from the warehouse that
     produced it. A new exported view for the front end goes here; a new derived/proprietary table

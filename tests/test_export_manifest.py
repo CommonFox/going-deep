@@ -105,12 +105,10 @@ def test_generation_ids_differ_for_builds_in_the_same_second():
 #     still week 15, and the manifest says week 15.
 def test_the_built_manifest_reads_the_state_week_not_the_clock():
     from src.export.build import assemble_manifest
-    import pandas as pd
 
-    leagues = pd.DataFrame({"league_key": ["sleeper"], "season": [2026]})
     manifest = assemble_manifest(
         available=[], built_at="2026-12-22T00:30:00.000000+00:00", commit="abc1234",
-        leagues=leagues, state_week=15,
+        current_week=[{"league_key": "sleeper", "season": 2026, "week": 15}],
     )
 
     assert manifest["current_week"] == [{"league_key": "sleeper", "season": 2026, "week": 15}]
@@ -176,3 +174,26 @@ def test_the_gate_and_the_manifest_share_one_week_loader(monkeypatch):
     seen.clear()
     gate.main()
     assert seen["entries"][0]["week"] == 16
+
+
+# 16. The build's manifest carries exactly what the shared loader returns, so the gate and the
+#     export cannot read the week through two different queries (GOD-69 week-loader-not-shared).
+def test_build_export_publishes_the_shared_loaders_week(tmp_path, monkeypatch):
+    import json
+
+    import pandas as pd
+
+    from src.export import build
+
+    monkeypatch.setattr(build, "q", lambda sql, params=None: pd.DataFrame(
+        {"league_key": [], "season": [], "week": [], "as_of_week": []}))
+    monkeypatch.setattr(build, "current_week_from_warehouse",
+                        lambda: [{"league_key": "from-loader", "season": 2026, "week": 9}])
+    monkeypatch.setattr(build, "EXPORT_PATH", tmp_path)
+    monkeypatch.setattr(build, "_trade_inputs_files", lambda: [])
+    monkeypatch.setattr(build, "_trade_suggestions_files", lambda: [])
+
+    build.build_export()
+
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["current_week"] == [{"league_key": "from-loader", "season": 2026, "week": 9}]

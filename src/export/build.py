@@ -218,13 +218,13 @@ def current_week_from_warehouse() -> list[dict]:
     )
 
 
-def assemble_manifest(available: list[dict], built_at: str, commit: str, leagues, state_week: int) -> dict:
+def assemble_manifest(available: list[dict], built_at: str, commit: str, current_week: list[dict]) -> dict:
     """The manifest document: every table the build is expected to hold, and each league's
-    current week from `state_week` (`sleeper_nfl_state`), never from `built_at` or any date."""
+    current week entry from `current_week_from_warehouse()`, never from `built_at` or any date."""
     tables = sorted({*_TABLE_SORT_BY, "trade_inputs", "trade_suggestions"})
     return build_manifest(
         available, SCHEMA_VERSION, built_at, commit=commit, tables=tables,
-        current_week=current_week_entries(leagues, state_week),
+        current_week=current_week,
     )
 
 
@@ -277,8 +277,7 @@ def _build_export() -> None:
     # The one current week: the same `sleeper_nfl_state` row the gold models read, never a date.
     manifest = assemble_manifest(
         available, datetime.now(UTC).isoformat(timespec="microseconds"), _git_commit(),
-        q("SELECT DISTINCT league_key, season FROM league_settings"),
-        int(q("SELECT week FROM sleeper_nfl_state").iloc[0, 0]),
+        current_week_from_warehouse(),
     )
     manifest_path = EXPORT_PATH / "manifest.json"
     _write_json(manifest_path, manifest)
