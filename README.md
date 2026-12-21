@@ -407,7 +407,8 @@ network access of their own.
   own era rather than faked into one blended rank.
 - `src/gold/defense_vs_position.py` — builds `defense_vs_position`: how a defense has actually
   performed against a position, per league, as of a given week, in three recency windows
-  (season-to-date, last-3, last-5). **Verdict (#132):** display-only — the effect is small but real
+  (season-to-date, last-3, last-5). Scheduled games use earlier results, with rankings across all
+  defenses even during a partly played week. **Verdict (#132):** display-only — the effect is small but real
   and clears significance at every skill position (QB > RB > TE > WR, against the common TE-heaviest
   claim), confirmed across both leagues, but the epic's actual promotion bar (beating the vendor's own
   weekly projection) remains unanswerable pending the 2026 archive; see `notebooks/verdicts.ipynb`.
@@ -420,8 +421,8 @@ network access of their own.
   (league, season, week) for the `/schedule-strength` page.
 - `src/gold/game_environment.py` — builds `game_environment`: one row per (season, week, team)
   describing implied scoring environment (`implied_team_total`, `implied_margin`, `gamescript_lean`)
-  and kickoff conditions (`roof`/`temp`/`wind`), derived entirely from `schedules`' betting lines and
-  weather. **Verdict (#133):** display-only — `implied_margin`/`gamescript_lean` predicts for RB/TE
+  and kickoff conditions (`roof`/`temp`/`wind`), using `schedules` and matching kickoff forecasts
+  for missing outdoor weather. **Verdict (#133):** display-only — `implied_margin`/`gamescript_lean` predicts for RB/TE
   (confirming half the "RB on favorites, WR on underdogs" folk model, not the WR half), `wind` and
   roof shelter predict for QB/WR (the deep-passing half of the wind claim), `implied_team_total` and
   raw `temp` don't survive a baseline swap; same unanswerable promotion bar as #132.

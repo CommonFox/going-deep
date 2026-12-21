@@ -2,7 +2,7 @@
 given week — issue #120, under the weekly player context epic (#108).
 
 Pure warehouse-to-warehouse Python/SQL — no fetch step, no network. Built from `weekly_stats`
-(already loaded by nfl_data.py) and `league_settings` (already built by league_settings.py). One
+(already loaded by nfl_data.py), `schedules` and `league_settings`. One
 row per (league_key, season, week, defense_team, position): the points that position group actually
 scored against that defense, per game, as of that week — never including the game the row itself
 describes.
@@ -37,14 +37,11 @@ the same reason. Both current leagues start all four (`qb_slots`, `rb_slots`, `w
 are each >= 1 for both), so within what's computable, every position either league starts does get a
 row.
 
-## As-of-week semantics: walk the actual games, not the calendar weeks
+## As-of-week semantics: schedule targets and earlier games
 
-`_walk_forward` shifts each defense/position's own per-game series by one before averaging, the same
-technique `weekly_backtest._walk_forward_baselines` uses for a player's season-to-date PPG. Grouping
-by `season` alongside `defense_team`/`position` makes it reset at a new season rather than carrying
-last year's history into week 1 — a defense's roster and scheme aren't the same team eight months
-later. A bye week needs no special handling: it simply produces no row for that team that week, so
-the shift walks over it to the team's actual next game, not an empty calendar slot.
+Every scheduled defense-week is a target, including games not played yet. The calculations use
+only earlier games from that season. Comparison ranks are computed across every defense in the
+season before filtering out teams on a bye; the output contains no row for a bye.
 
 A defense/position's first game of a season has no prior game to report a fact from — `games_
 observed` is 0 and every walk-forward figure is null — but that row still ships, rather than being
@@ -108,6 +105,7 @@ import pandas as pd
 
 from src import console
 from src.gold.league_scoring import STAT_COLUMNS, league_points
+from src.silver.teams import normalize_team
 
 WAREHOUSE_PATH = Path("data/warehouse.duckdb")
 
@@ -144,24 +142,25 @@ def _points_allowed_by_game(stats: pd.DataFrame, league: pd.Series) -> pd.DataFr
     )
 
 
-def _walk_forward(by_game: pd.DataFrame) -> pd.DataFrame:
+def _walk_forward(by_game: pd.DataFrame, inclusive: bool = False) -> pd.DataFrame:
     """Attach as-of-week figures to each (defense_team, position)'s per-game series.
 
-    The week-N row uses only games strictly before week N in the same season — `shift(1)` moves
+    By default, the week-N row uses only games strictly before week N — `shift(1)` moves
     the current game out of its own window before `expanding`/`rolling` sees it, so nothing here
     can leak into a backtest that reads this table. `season` is part of the group key, so a
     defense/position's figures reset at a new season instead of carrying the prior year's games
-    into its week 1.
+    into its week 1. `inclusive` prepares history for a strictly-prior as-of join.
     """
     out = by_game.sort_values(["defense_team", "position", "season", "week"]).reset_index(drop=True)
     points = out.groupby(["defense_team", "position", "season"])["points_allowed"]
-    out["games_observed"] = points.transform(lambda p: p.shift(1).expanding().count())
+    prior = lambda p: p if inclusive else p.shift(1)
+    out["games_observed"] = points.transform(lambda p: prior(p).expanding().count())
     out["points_allowed_per_game_season_to_date"] = points.transform(
-        lambda p: p.shift(1).expanding().mean()
+        lambda p: prior(p).expanding().mean()
     )
     for name, window in _RECENCY_WINDOWS.items():
         out[f"points_allowed_per_game_{name}"] = points.transform(
-            lambda p, window=window: p.shift(1).rolling(window).mean()
+            lambda p, window=window: prior(p).rolling(window).mean()
         )
     return out
 
@@ -188,6 +187,32 @@ def _relative_to_league(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _scheduled_defense_context(by_game: pd.DataFrame, schedule: pd.DataFrame, league_key: str) -> pd.DataFrame:
+    schedule = schedule.copy()
+    by_game = by_game.copy()
+    schedule["defense_team"] = schedule["defense_team"].map(normalize_team)
+    by_game["defense_team"] = by_game["defense_team"].map(normalize_team)
+    by_game = by_game.groupby(["season", "week", "defense_team", "position"], as_index=False)["points_allowed"].sum()
+    teams = schedule[["season", "defense_team"]].drop_duplicates()
+    weeks = schedule[["season", "week"]].drop_duplicates()
+    targets = weeks.merge(teams, on="season").merge(
+        pd.DataFrame({"position": _SKILL_POSITIONS}), how="cross"
+    )
+    history = _walk_forward(by_game, inclusive=True)
+    for column in ("season", "week"):
+        targets[column] = targets[column].astype("int64")
+        history[column] = history[column].astype("int64")
+    keys = ["season", "defense_team", "position"]
+    out = pd.merge_asof(
+        targets.sort_values("week"), history.drop(columns="points_allowed").sort_values("week"),
+        on="week", by=keys, direction="backward", allow_exact_matches=False,
+    )
+    out["games_observed"] = out["games_observed"].fillna(0)
+    out["league_key"] = league_key
+    out = _relative_to_league(out)
+    return out.merge(schedule.drop_duplicates(), on=["season", "week", "defense_team"], how="inner")
+
+
 def build_defense_vs_position() -> None:
     con = duckdb.connect(str(WAREHOUSE_PATH))
     stats = con.sql(f"""
@@ -196,14 +221,18 @@ def build_defense_vs_position() -> None:
         WHERE season_type = 'REG' AND position IN {_SKILL_POSITIONS}
     """).df()
     leagues = con.sql("SELECT * FROM league_settings").df()
+    schedule = con.sql("""
+        SELECT season, week, home_team AS defense_team FROM schedules
+        UNION ALL
+        SELECT season, week, away_team AS defense_team FROM schedules
+    """).df()
 
     frames = []
     for _, league in leagues.iterrows():
-        walked = _walk_forward(_points_allowed_by_game(stats, league))
-        walked["league_key"] = league["league_key"]
-        frames.append(walked)
+        frames.append(_scheduled_defense_context(_points_allowed_by_game(stats, league), schedule,
+                                                  league["league_key"]))
 
-    result = _relative_to_league(pd.concat(frames, ignore_index=True))[_OUTPUT_COLUMNS]
+    result = pd.concat(frames, ignore_index=True)[_OUTPUT_COLUMNS]
 
     con.execute("CREATE OR REPLACE TABLE defense_vs_position AS SELECT * FROM result")
     (count,) = con.execute("SELECT COUNT(*) FROM defense_vs_position").fetchone()

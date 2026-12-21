@@ -1,14 +1,15 @@
-"""Fetch and load kickoff-hour temperature forecasts for upcoming outdoor games.
+"""Fetch and load kickoff-hour temperature and wind forecasts for upcoming outdoor games.
 
-`schedules` carries `temp` only once a game has been played, so the cold-weather adjustment in
-`src/gold/kicker_punter_weekly.py` needs a forecast for the week ahead. Open-Meteo is free and needs
-no key; all it is sent is a stadium's coordinates and a date.
+Schedules may omit temperature and wind, so upcoming games need forecasts. Open-Meteo is free and
+needs no key; all it is sent is a stadium's coordinates and a date.
 
 Forecasts are archived as snapshots (see `snapshots.py`): a forecast is only ever true of the moment
 it was fetched, and `weather_forecasts` is each game's most recent one.
 """
 
 import json
+import math
+from numbers import Real
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -42,7 +43,7 @@ _STADIUMS = {
     "TAM00": (27.976, -82.503), "WAS00": (38.908, -76.864),
 }
 
-_COLUMNS = ["game_id", "kickoff", "temp"]
+_COLUMNS = ["game_id", "kickoff", "temp", "wind"]
 
 
 def outdoor_upcoming_games(games: pd.DataFrame, today: str) -> pd.DataFrame:
@@ -56,11 +57,27 @@ def outdoor_upcoming_games(games: pd.DataFrame, today: str) -> pd.DataFrame:
     ]
 
 
+def _kickoff_value(response: dict, gameday: str, gametime: str, field: str) -> float | None:
+    hourly = response.get("hourly") if isinstance(response, dict) else None
+    if not isinstance(hourly, dict):
+        return None
+    times, values = hourly.get("time"), hourly.get(field)
+    if not isinstance(times, list) or not isinstance(values, list):
+        return None
+    hour = f"{gameday}T{gametime[:2]}:00"
+    for timestamp, value in zip(times, values):
+        if timestamp == hour and isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value):
+            return float(value)
+    return None
+
+
 def kickoff_temperature(response: dict, gameday: str, gametime: str) -> float | None:
     """The forecast temperature for the hour the game kicks off, or None if it isn't covered."""
-    hour = f"{gameday}T{gametime[:2]}:00"
-    hourly = response["hourly"]
-    return dict(zip(hourly["time"], hourly["temperature_2m"])).get(hour)
+    return _kickoff_value(response, gameday, gametime, "temperature_2m")
+
+
+def kickoff_wind(response: dict, gameday: str, gametime: str) -> float | None:
+    return _kickoff_value(response, gameday, gametime, "wind_speed_10m")
 
 
 def fetch_forecasts(today: str | None = None) -> None:
@@ -84,7 +101,7 @@ def fetch_forecasts(today: str | None = None) -> None:
 
 
 def archive_forecast(game, latitude: float, longitude: float) -> None:
-    """Archive one game's forecast. A failed request archives a blank temperature instead.
+    """Archive one game's forecast. A failed request archives blank conditions instead.
 
     `load_forecasts` takes each game's newest snapshot, so skipping a failed game would leave an
     older forecast standing in for today's. The blank supersedes it, and the projection treats the
@@ -96,8 +113,9 @@ def archive_forecast(game, latitude: float, longitude: float) -> None:
             params={
                 "latitude": latitude,
                 "longitude": longitude,
-                "hourly": "temperature_2m",
+                "hourly": "temperature_2m,wind_speed_10m",
                 "temperature_unit": "fahrenheit",
+                "wind_speed_unit": "mph",
                 # `gametime` is Eastern, so ask for the hours in Eastern too.
                 "timezone": "America/New_York",
                 "start_date": game.gameday,
@@ -106,16 +124,16 @@ def archive_forecast(game, latitude: float, longitude: float) -> None:
             timeout=30,
         )
         response.raise_for_status()
-    except requests.RequestException as error:
-        console.note(f"weather: no forecast for {game.game_id}, temperature left blank: {error}")
-        temp = None
+        payload = response.json()
+    except (requests.RequestException, ValueError) as error:
+        console.note(f"weather: no forecast for {game.game_id}, conditions left blank: {error}")
+        temp = wind = None
     else:
-        temp = kickoff_temperature(response.json(), game.gameday, game.gametime)
-        if temp is None:
-            return
+        temp = kickoff_temperature(payload, game.gameday, game.gametime)
+        wind = kickoff_wind(payload, game.gameday, game.gametime)
     snapshots.save_json_snapshot(
         RAW_DIR, f"forecast_{game.game_id}",
-        [{"game_id": game.game_id, "kickoff": f"{game.gameday} {game.gametime}", "temp": temp}],
+        [{"game_id": game.game_id, "kickoff": f"{game.gameday} {game.gametime}", "temp": temp, "wind": wind}],
     )
 
 
@@ -133,7 +151,7 @@ def load_forecasts() -> None:
     """Load each game's most recent archived forecast. Never touches the network."""
     latest = latest_forecasts(RAW_DIR)
     frame = pd.DataFrame(list(latest.values()), columns=[*_COLUMNS, "captured_at"]).astype(
-        {"game_id": str, "kickoff": str, "temp": float, "captured_at": str}
+        {"game_id": str, "kickoff": str, "temp": float, "wind": float, "captured_at": str}
     )
 
     con = duckdb.connect(str(WAREHOUSE_PATH))

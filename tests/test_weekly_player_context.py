@@ -11,8 +11,8 @@ Full test list (see the PR body for the same list with rationale):
  4. `defense_vs_position` joins on the opponent read off `game_environment` crossed with the
     player's own position — a QB and a WR facing the same defense the same week get that
     defense's QB-specific and WR-specific figures, never each other's
- 5. `player_role_trend` joins on (player_id, season, week) only, with no `league_key` on either
-    side, so both leagues' rows for the same player-week carry identical role figures
+ 5. `player_role_trend` uses the last earlier game without a league key, so both leagues' rows
+    for the same player-week carry identical pregame role figures
  6. `weekly_outcome_rates` joins on (league_key, player_id, season, week), so the two leagues can
     carry different figures for the same player-week
  7. A player with no Sleeper weekly projection (`sleeper_points` null) gets a null
@@ -98,9 +98,10 @@ def _rows(defaults: dict, *overrides: dict) -> list[dict]:
 def _table(con: duckdb.DuckDBPyConnection, name: str, columns: list[str], rows: list[dict]) -> None:
     data = {column: [row.get(column) for row in rows] for column in columns}
     df = pd.DataFrame(data, columns=columns)
-    # A team column with no value anywhere would be typed INTEGER; the warehouse's is text.
-    if "team" in df and df["team"].isna().all():
-        df["team"] = df["team"].astype("string")
+    # Null-only identifiers otherwise get a numeric type unlike the warehouse.
+    for column in ("team", "player_id", "opponent"):
+        if column in df and df[column].isna().all():
+            df[column] = df[column].astype("string")
     con.register("_src", df)
     con.execute(f"CREATE TABLE {name} AS SELECT * FROM _src")
     con.unregister("_src")
@@ -220,8 +221,6 @@ def test_defense_vs_position_joins_on_opponent_and_the_players_own_position():
     assert out["W1"]["dvp_points_allowed_per_game_season_to_date"] == 15.0
 
 
-# 5. player_role_trend joins on player-week alone: both leagues' rows for the same player-week
-#    carry identical role figures.
 def test_player_role_trend_is_shared_across_leagues():
     con = _con(
         weekly_projections=_rows(
@@ -231,13 +230,67 @@ def test_player_role_trend_is_shared_across_leagues():
             _DB_DEFAULTS, {"scoring": "half_ppr"}, {"league_key": "espn", "scoring": "ppr"},
         ),
         league_settings=_rows(_LS_DEFAULTS, {}, {"league_key": "espn", "team_count": 14}),
-        player_role_trend=_rows(_RT_DEFAULTS, {"snap_share": 0.75}),
+        game_environment=_rows(_GE_DEFAULTS, {}),
+        player_role_trend=_rows(_RT_DEFAULTS, {"week": 2, "snap_share": 0.75}),
     )
 
     out = _out(con)
 
     assert len(out) == 2
     assert all(row["role_snap_share"] == 0.75 for row in out)
+
+
+def test_pregame_role_uses_the_latest_earlier_game_even_when_target_game_was_played():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {}),
+        draft_board=_rows(_DB_DEFAULTS, {}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(_GE_DEFAULTS, {}),
+        player_role_trend=_rows(_RT_DEFAULTS, {"week": 1, "snap_share": 0.4},
+                                {"week": 2, "snap_share": 0.75},
+                                {"week": 3, "snap_share": 0.95}),
+    )
+    (row,) = _out(con)
+    assert row["role_snap_share"] == 0.75
+
+
+def test_pregame_role_delta_uses_the_last_three_earlier_games():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {"week": 5}),
+        draft_board=_rows(_DB_DEFAULTS, {}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(_GE_DEFAULTS, {"week": 5}),
+        player_role_trend=_rows(_RT_DEFAULTS,
+            {"week": 1, "snap_share": 0.2}, {"week": 2, "snap_share": 0.4},
+            {"week": 3, "snap_share": 0.6}, {"week": 4, "snap_share": 0.8},
+            {"week": 5, "snap_share": 0.99}),
+    )
+    (row,) = _out(con)
+    assert row["role_snap_share"] == 0.8
+    assert row["role_snap_share_delta"] == pytest.approx(0.1)
+
+
+def test_bye_has_no_pregame_role():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {}),
+        draft_board=_rows(_DB_DEFAULTS, {}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        player_role_trend=_rows(_RT_DEFAULTS, {"week": 2, "snap_share": 0.75}),
+    )
+    (row,) = _out(con)
+    assert pd.isna(row["role_snap_share"])
+
+
+def test_opening_week_has_no_pregame_role():
+    con = _con(
+        weekly_projections=_rows(_WP_DEFAULTS, {"week": 1}),
+        draft_board=_rows(_DB_DEFAULTS, {}),
+        league_settings=_rows(_LS_DEFAULTS, {}),
+        game_environment=_rows(_GE_DEFAULTS, {"week": 1}),
+        player_role_trend=_rows(_RT_DEFAULTS, {"week": 1, "snap_share": 0.75}),
+    )
+    (row,) = _out(con)
+    assert pd.isna(row["role_snap_share"])
 
 
 # 6. weekly_outcome_rates joins per league, so the two leagues can disagree.
@@ -250,6 +303,7 @@ def test_weekly_outcome_rates_can_differ_by_league():
             _DB_DEFAULTS, {"scoring": "half_ppr"}, {"league_key": "espn", "scoring": "ppr"},
         ),
         league_settings=_rows(_LS_DEFAULTS, {}, {"league_key": "espn", "team_count": 14}),
+        game_environment=_rows(_GE_DEFAULTS, {}),
         weekly_outcome_rates=_rows(
             _OR_DEFAULTS, {"median": 12.0}, {"league_key": "espn", "median": 15.0},
         ),
@@ -327,7 +381,8 @@ def test_a_missing_join_ships_the_row_with_other_columns_intact():
         weekly_projections=_rows(_WP_DEFAULTS, {}),
         draft_board=_rows(_DB_DEFAULTS, {}),
         league_settings=_rows(_LS_DEFAULTS, {}),
-        player_role_trend=_rows(_RT_DEFAULTS, {"snap_share": 0.6}),
+        game_environment=_rows(_GE_DEFAULTS, {}),
+        player_role_trend=_rows(_RT_DEFAULTS, {"week": 2, "snap_share": 0.6}),
         # defense_vs_position left empty: no row anywhere matches.
     )
 

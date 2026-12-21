@@ -20,7 +20,7 @@ Each defense's per-game points allowed to a position come from the same function
 can never disagree about scoring. They are re-averaged here rather than read back from
 `defense_vs_position` because that table's row for week W deliberately leaves out week W's own game;
 a schedule-strength figure as of the current week needs every game *through* the last one played,
-and `defense_vs_position` has no row at all for a week not yet played.
+even though `defense_vs_position` now also has rows for scheduled games.
 
 A team's figure is the mean, over its remaining games in the window, of each opponent's
 season-to-date points allowed per game to that position. `rank` 1 is the highest figure — the

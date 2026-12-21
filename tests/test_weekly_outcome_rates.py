@@ -304,3 +304,41 @@ def test_walk_forward_player_walks_over_a_missing_week():
     assert out.loc[5, "games_observed"] == 3
     prior = pd.Series([10.0, 20.0, 30.0])
     assert out.loc[5, "median"] == pytest.approx(prior.quantile(0.5))
+
+
+def test_future_scheduled_player_has_prior_only_outcome_history():
+    from src.gold.weekly_outcome_rates import _scheduled_player_outcomes
+    scored = pd.DataFrame([
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB',
+         'team': 'BAL', 'season': 2026, 'week': 1, 'points': 10.0},
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB',
+         'team': 'BAL', 'season': 2026, 'week': 2, 'points': 20.0},
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB',
+         'team': 'BAL', 'season': 2026, 'week': 3, 'points': 30.0},
+        {'player_id': '00-0034857', 'player_name': 'Josh Allen', 'position': 'QB',
+         'team': 'BUF', 'season': 2026, 'week': 4, 'points': 40.0},
+    ])
+    targets = scored.iloc[[2]].drop(columns='points').assign(week=4)
+    out = _scheduled_player_outcomes(scored, targets)
+    assert len(out) == 1
+    assert out.iloc[0]['games_observed'] == 3
+    assert out.iloc[0]['median'] == 20.0
+    assert out.iloc[0]['position_ceiling_threshold'] == pytest.approx(26.0)
+
+
+def test_scheduled_targets_include_an_unplayed_player_and_preserve_played_identity():
+    import duckdb
+    from src.gold.weekly_outcome_rates import _scheduled_targets, _combine_targets
+    con = duckdb.connect()
+    con.register('weekly_projections', pd.DataFrame([
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'WR', 'team': 'CLE', 'season': 2026, 'week': 2, 'scoring': 'half_ppr'},
+        {'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB', 'team': 'BAL', 'season': 2026, 'week': 3, 'scoring': 'half_ppr'},
+    ]))
+    con.register('draft_board', pd.DataFrame([{'league_key': 'sleeper', 'scoring': 'half_ppr', 'player_id': '00-0033873', 'team': 'BAL'}]))
+    con.register('game_environment', pd.DataFrame([{'season': 2026, 'week': 2, 'team': 'CLE'}, {'season': 2026, 'week': 3, 'team': 'BAL'}]))
+    targets = _scheduled_targets(con)
+    actual = pd.DataFrame([{'player_id': '00-0033873', 'player_name': 'Lamar Jackson', 'position': 'QB', 'team': 'BAL', 'season': 2026, 'week': 2, 'points': 20.0}])
+    rows = _combine_targets(actual, targets.drop(columns='league_key')).set_index('week')
+    assert rows.loc[2, 'position'] == 'QB'
+    assert rows.loc[2, 'team'] == 'BAL'
+    assert rows.loc[3, 'team'] == 'BAL'

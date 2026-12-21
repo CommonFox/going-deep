@@ -70,16 +70,14 @@ run src.gold.my_roster
 # Second tier — inhouse_projections needs every first-tier table except league_settings
 # (player_weighted_baselines, the two grade tables, player_depth_chart, and adp_consensus as its
 # backtest benchmark); points_over_replacement needs league_settings for per-league scoring, and
-# punters needs it for the punt scoring no other league prices. defense_vs_position needs only
-# weekly_stats and league_settings, same shape as points_over_replacement. player_role_trend needs
+# punters needs it for the punt scoring no other league prices. defense_vs_position also needs
+# schedules to create target games. player_role_trend needs
 # weekly_stats/snap_counts/ids (silver) plus player_depth_chart, so it has to run after depth_charts
-# but is otherwise independent of every other second-tier table. weekly_outcome_rates needs only
-# weekly_stats and league_settings, the same two inputs as defense_vs_position.
+# but is otherwise independent of every other second-tier table.
 run src.gold.inhouse_projections
 run src.gold.points_over_replacement
 run src.gold.defense_vs_position
 run src.gold.player_role_trend
-run src.gold.weekly_outcome_rates
 run src.gold.punters
 run src.gold.punt_environment
 
@@ -121,10 +119,12 @@ run src.gold.draft_board
 run src.gold.injury_status
 run src.gold.draft_plan
 run src.gold.weekly_projections
+# Scheduled outcome targets use the resolved player-week team and game_environment.
+run src.gold.weekly_outcome_rates
 # Needs sleeper_projection_stats (silver), weekly_projections (identity and each week's team) and
 # game_environment.
 run src.gold.weekly_stat_projections
-# Needs league_settings, game_environment, weather and weekly_projections (each kicker's team that
+# Needs league_settings, game_environment and weekly_projections (each kicker's team that
 # week); weekly_player_context and optimal_lineup both rank kickers on it.
 run src.gold.kicker_punter_weekly
 # schedule_strength reads weekly_stats and schedules (silver), league_settings (first tier) and
@@ -165,9 +165,8 @@ run src.gold.matchup
 run src.gold.waiver_transaction_activity
 
 # Sixth tier — weekly_player_context (#124) joins together every table the in-season epic (#108)
-# built: game_environment, defense_vs_position, player_role_trend and weekly_outcome_rates from
-# the second tier, league_settings from the first, plus draft_board and weekly_projections from
-# the fifth.
+# built: game_environment from the first tier, defense_vs_position and player_role_trend from the
+# second, plus draft_board, weekly_projections and weekly_outcome_rates from the fifth.
 run src.gold.weekly_player_context
 
 # streamer_projections (Streamers page) reads weekly_projections and kicker_punter_weekly (fifth

@@ -17,8 +17,8 @@ about 56% of the time.
 
 ## Temperature
 
-Played games use `schedules.temp`; upcoming ones use `weather_forecasts` (`src/silver/weather.py`).
-A game with neither is treated as not cold.
+Temperature comes from `game_environment`, which prefers schedule readings and uses matching
+outdoor forecasts when needed. A game with neither is treated as not cold.
 
 ## Who gets a row
 
@@ -67,14 +67,6 @@ def kicker_points(lines: pd.DataFrame, league: pd.Series) -> pd.Series:
         + (stats["fg_missed"] + stats["fg_blocked"]) * league["k_fg_miss_pts"]
         + stats["pat_made"] * league["k_pat_pts"]
         + stats["pat_missed"] * league["k_pat_miss_pts"]
-    )
-
-
-def apply_forecasts(games: pd.DataFrame, forecasts: pd.DataFrame) -> pd.DataFrame:
-    """`games` with a forecast temperature wherever no observed one exists yet."""
-    by_game = dict(zip(forecasts["game_id"], forecasts["temp"]))
-    return games.assign(
-        temp=pd.to_numeric(games["temp"]).fillna(pd.to_numeric(games["game_id"].map(by_game)))
     )
 
 
@@ -139,8 +131,7 @@ def _team_games(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
         SELECT game_id, season, week, team, opponent, roof, temp, total_line, implied_team_total
         FROM game_environment
     """).df()
-    forecasts = con.sql("SELECT game_id, temp FROM weather_forecasts").df()
-    games = add_cold(apply_forecasts(games, forecasts))
+    games = add_cold(games)
     return games.assign(team=games["team"].map(normalize_team))
 
 

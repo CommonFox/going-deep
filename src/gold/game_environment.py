@@ -2,8 +2,8 @@
 kickoff conditions — the weekly context layer (#108) wants this sitting next to a projection.
 
 Pure warehouse-to-warehouse Python/SQL — no fetch step, no network. Built entirely from
-`schedules` (loaded by nfl_data.py), which already carries every betting-line and weather column
-needed; this table adds no new source, only reshapes and derives.
+`schedules` (loaded by nfl_data.py) and the latest archived `weather_forecasts`. Schedule weather
+is preferred when present; forecasts fill missing outdoor conditions.
 
 One row per (season, week, team) rather than per game, so a player row joins onto it directly
 without the consumer working out which side of `schedules` he is on.
@@ -120,20 +120,29 @@ _LEAD_POINTS = 3
 
 _BUILD_SQL = f"""
 CREATE OR REPLACE TABLE game_environment AS
-WITH team_games AS (
+WITH weather_games AS (
+    SELECT s.* EXCLUDE (temp, wind), COALESCE(s.temp, f.temp) AS temp,
+        CASE WHEN s.roof IN ('dome', 'closed') THEN NULL
+             ELSE COALESCE(s.wind, f.wind) END AS wind
+    FROM schedules s
+    LEFT JOIN weather_forecasts f ON f.game_id = s.game_id
+        AND s.roof IN ('outdoors', 'open')
+        AND TRY_CAST(f.kickoff AS TIMESTAMP) = TRY_CAST(s.gameday || ' ' || s.gametime AS TIMESTAMP)
+),
+team_games AS (
     SELECT
         game_id, season, week, gameday, gametime,
         home_team AS team, away_team AS opponent, TRUE AS is_home,
         spread_line, total_line, spread_line AS implied_margin,
         roof, temp, wind, div_game, home_rest AS rest_days
-    FROM schedules
+    FROM weather_games
     UNION ALL
     SELECT
         game_id, season, week, gameday, gametime,
         away_team AS team, home_team AS opponent, FALSE AS is_home,
         spread_line, total_line, -spread_line AS implied_margin,
         roof, temp, wind, div_game, away_rest AS rest_days
-    FROM schedules
+    FROM weather_games
 )
 SELECT
     season,

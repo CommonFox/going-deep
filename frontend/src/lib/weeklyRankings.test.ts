@@ -378,7 +378,7 @@ describe('buildCompareSections', () => {
 
   it('tags only the best value across three players (17)', () => {
     const tone = (r: WeeklyPlayerContextRow) =>
-      field(buildCompareSections(r, [a, b, c]), 'Role trend', 'Target share').tone
+      field(buildCompareSections(r, [a, b, c]), 'Role trend (last game)', 'Target share').tone
     expect(tone(a)).toBe('good')
     expect(tone(b)).toBeUndefined()
     expect(tone(c)).toBeUndefined()
@@ -393,7 +393,7 @@ describe('buildCompareSections', () => {
 
   it('favors the lowest depth chart rank (19)', () => {
     const tone = (r: WeeklyPlayerContextRow) =>
-      field(buildCompareSections(r, [a, b, c]), 'Role trend', 'Depth chart rank').tone
+      field(buildCompareSections(r, [a, b, c]), 'Role trend (last game)', 'Depth chart rank').tone
     expect(tone(a)).toBe('good')
     expect(tone(c)).toBeUndefined()
   })
@@ -401,9 +401,9 @@ describe('buildCompareSections', () => {
   it('keeps a null unknown and never lets it win (20)', () => {
     const n = row({ player_id: 'n' })
     const sections = buildCompareSections(n, [a, n])
-    expect(field(sections, 'Role trend', 'Target share').tone).toBe('unknown')
+    expect(field(sections, 'Role trend (last game)', 'Target share').tone).toBe('unknown')
     // Nothing to beat: a lone known value is not tagged good against only missing ones.
-    expect(field(buildCompareSections(a, [a, n]), 'Role trend', 'Target share').tone).toBeUndefined()
+    expect(field(buildCompareSections(a, [a, n]), 'Role trend (last game)', 'Target share').tone).toBeUndefined()
   })
 
   it('is the plain single-row panel for one player (21)', () => {

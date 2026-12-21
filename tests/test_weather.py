@@ -62,3 +62,61 @@ def test_failed_fetch_supersedes_an_older_forecast_with_a_blank(tmp_path, monkey
 
     assert weather.latest_forecasts(tmp_path)["g1"]["temp"] is None
     assert "g1" in capsys.readouterr().out
+
+
+def test_kickoff_forecast_includes_wind_in_miles_per_hour():
+    from src.silver.weather import kickoff_wind
+    response = {"hourly": {"time": ["2026-12-20T13:00"], "wind_speed_10m": [12.5]}}
+    assert kickoff_wind(response, "2026-12-20", "13:00") == 12.5
+
+
+def test_archive_preserves_temperature_when_wind_series_is_null(tmp_path, monkeypatch):
+    monkeypatch.setattr(weather, 'RAW_DIR', tmp_path)
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return {'hourly': {'time': ['2026-12-20T13:00'], 'temperature_2m': [38.4], 'wind_speed_10m': None}}
+    calls = []
+    def get(url, *, params, timeout):
+        calls.append(params)
+        return Response()
+    monkeypatch.setattr(requests, 'get', get)
+    match = type('Game', (), {'game_id': '2026_16_PIT_CAR', 'gameday': '2026-12-20', 'gametime': '13:00'})()
+    weather.archive_forecast(match, 35.226, -80.853)
+    row = weather.latest_forecasts(tmp_path)['2026_16_PIT_CAR']
+    assert row['temp'] == 38.4
+    assert row['wind'] is None
+    assert calls[0]['wind_speed_unit'] == 'mph'
+
+
+def test_malformed_hourly_response_replaces_old_forecast_with_blank(tmp_path, monkeypatch):
+    monkeypatch.setattr(weather, 'RAW_DIR', tmp_path)
+    (tmp_path / 'forecast_g1_20261215T120000000000.json').write_text(
+        json.dumps([{'game_id': 'g1', 'kickoff': '2026-12-20 13:00', 'temp': 18.0, 'wind': 5.0}]))
+    class Response:
+        def raise_for_status(self): pass
+        def json(self): return {'hourly': None}
+    monkeypatch.setattr(requests, 'get', lambda *args, **kwargs: Response())
+    match = type('Game', (), {'game_id': 'g1', 'gameday': '2026-12-20', 'gametime': '13:00'})()
+    weather.archive_forecast(match, 39.095, -84.516)
+    row = weather.latest_forecasts(tmp_path)['g1']
+    assert row['temp'] is None and row['wind'] is None
+
+
+def test_archive_retains_kickoff_wind_in_miles_per_hour(tmp_path, monkeypatch):
+    monkeypatch.setattr(weather, 'RAW_DIR', tmp_path)
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return {'hourly': {'time': ['2026-12-20T13:00'], 'temperature_2m': [38.4], 'wind_speed_10m': [12.5]}}
+    calls = []
+    def get(url, *, params, timeout):
+        calls.append(params)
+        return Response()
+    monkeypatch.setattr(requests, 'get', get)
+    match = type('Game', (), {'game_id': '2026_16_PIT_CAR', 'gameday': '2026-12-20', 'gametime': '13:00'})()
+    weather.archive_forecast(match, 35.226, -80.853)
+    row = weather.latest_forecasts(tmp_path)['2026_16_PIT_CAR']
+    assert row['temp'] == 38.4
+    assert row['wind'] == 12.5
+    assert calls[0]['wind_speed_unit'] == 'mph'
