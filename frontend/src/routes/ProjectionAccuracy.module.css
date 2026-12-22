@@ -1,0 +1,19 @@
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 3);
+  margin: calc(var(--space) * 3) 0;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.notes {
+  margin: calc(var(--space) * 4) 0 0;
+  padding-left: calc(var(--space) * 4);
+}
+
+.best {
+  color: var(--accent);
+}

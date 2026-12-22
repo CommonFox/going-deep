@@ -86,12 +86,18 @@ _TABLE_SORT_BY = {
     # Matchup page: one row per (league, week) for weeks 16 and 17, so a file is one row; `week`
     # only names the sort the way every table here must.
     "matchup_projection": ["week"],
+    # Projection accuracy page: one row per (source, position), a source's own rows first.
+    "projection_accuracy": ["source", "position"],
 }
 
 # Tables whose files are keyed by something other than the (league_key, season, week) default.
 # `streamer_projections` has no `week` column: its `as_of_week` is the file's week, so the file
 # name and manifest entry read like every other table's while `target_week` stays a row field.
-_TABLE_KEY_COLUMNS = {"streamer_projections": ["league_key", "season", "as_of_week"]}
+_TABLE_KEY_COLUMNS = {
+    "streamer_projections": ["league_key", "season", "as_of_week"],
+    # Scored over every week that has a kickoff snapshot, so the file is named for the latest one.
+    "projection_accuracy": ["league_key", "season", "as_of_week"],
+}
 
 
 def _write_json(path: Path, payload) -> None:
