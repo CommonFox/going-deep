@@ -30,8 +30,9 @@ import { ErrorState } from '../components/ErrorState/ErrorState'
 import { getRowKey } from '../lib/rowKey'
 import { fetchManifest, isAvailable } from '../lib/manifest'
 import { fetchExportFile, tableFilePath } from '../lib/exportFetch'
-import { waiverColumns, withBidHistory } from '../lib/waiverColumns'
+import { pairColumns, waiverColumns, withBestDrop, withBidHistory } from '../lib/waiverColumns'
 import { bidHistoryKey, bidHistorySection } from '../lib/bidHistory'
+import { groupPairsByAdd, topPairs, type WaiverPairRow } from '../lib/waiverPairs'
 import { buildDetailSections } from '../lib/playerDetail'
 import type { WaiverBidHistoryRow, WaiverRankingRow, WeeklyPlayerContextRow } from '../lib/fixtures'
 import styles from './Waiver.module.css'
@@ -57,6 +58,8 @@ type WaiverState =
       context: Map<string, WeeklyPlayerContextRow>
       // null for a league with no bid file (ESPN): no column, no detail section.
       bids: Map<string, WaiverBidHistoryRow> | null
+      // null when no waiver_pairs file was published for this league and week.
+      pairs: WaiverPairRow[] | null
       season: number
       week: number
     }
@@ -88,7 +91,9 @@ export function Waiver() {
 
         const hasBids = isAvailable(manifest, 'waiver_bid_history', entry)
 
-        const [rows, contextRows, bidRows] = await Promise.all([
+        const hasPairs = isAvailable(manifest, 'waiver_pairs', entry)
+
+        const [rows, contextRows, bidRows, pairRows] = await Promise.all([
           fetchExportFile<WaiverRankingRow[]>(tableFilePath('waiver_rankings', entry)),
           hasContext
             ? fetchExportFile<WeeklyPlayerContextRow[]>(tableFilePath('weekly_player_context', entry))
@@ -96,6 +101,9 @@ export function Waiver() {
           hasBids
             ? fetchExportFile<WaiverBidHistoryRow[]>(tableFilePath('waiver_bid_history', entry))
             : Promise.resolve<WaiverBidHistoryRow[] | null>(null),
+          hasPairs
+            ? fetchExportFile<WaiverPairRow[]>(tableFilePath('waiver_pairs', entry))
+            : Promise.resolve<WaiverPairRow[] | null>(null),
         ])
         const context = new Map(contextRows.map((row) => [row.player_id, row]))
         const bids = bidRows
@@ -104,7 +112,7 @@ export function Waiver() {
             )
           : null
         if (!cancelled) {
-          setState({ status: 'ready', rows, context, bids, season: entry.season, week: entry.week })
+          setState({ status: 'ready', rows, context, bids, pairs: pairRows, season: entry.season, week: entry.week })
         }
       } catch (error) {
         if (!cancelled) {
@@ -137,8 +145,11 @@ export function Waiver() {
     return <ErrorState message={state.message} onRetry={() => setRetryToken((token) => token + 1)} />
   }
 
-  const { season, week, context, bids } = state
-  const columns = bids ? withBidHistory(bids) : waiverColumns
+  const { season, week, context, bids, pairs } = state
+  const baseColumns = bids ? withBidHistory(bids) : waiverColumns
+  const pairsByAdd = pairs ? groupPairsByAdd(pairs) : null
+  const columns = pairsByAdd ? withBestDrop(baseColumns, pairsByAdd) : baseColumns
+  const bestPairs = pairs ? topPairs(pairs, 10) : []
 
   return (
     <div>
@@ -152,6 +163,28 @@ export function Waiver() {
           League FAAB compares this season&rsquo;s claims at the same position, matched on
           today&rsquo;s rest-of-season projection within 25%. Past bids are facts, not advice.
         </p>
+      )}
+
+      {pairs && (
+        <section className={styles.pairs}>
+          <h2>Best add/drop pairs</h2>
+          <p className="caption">
+            Each pair is run through the same lineup filler as the lineup page: your legal starting
+            lineup for week {week} with the drop removed and the add in. Only adds that raise the
+            lineup are listed.
+          </p>
+          {bestPairs.length === 0 ? (
+            <EmptyState message="No add improves your lineup after any drop this week." />
+          ) : (
+            <DataTable
+              columns={pairColumns}
+              rows={bestPairs}
+              rowKey={(row) => `${row.add_player_id}|${row.drop_player_id ?? row.drop_player_name}`}
+              defaultSortKey="gain"
+              defaultSortDir="desc"
+            />
+          )}
+        </section>
       )}
 
       <div className={styles.filters}>

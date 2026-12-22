@@ -28,6 +28,7 @@ from pathlib import Path
 from src import console
 from src.export.current_week import resolve_current_week
 from src.export.manifest import build_manifest
+from src.export.waiver_pairs import best_drops
 from src.export.shape import partition_by_key, to_json_rows
 from src.export.trade_inputs import (
     check_budget, espn_limits, player_bye_weeks, sleeper_limits, trade_inputs_payload,
@@ -55,6 +56,9 @@ _TABLE_SORT_BY = {
     "optimal_lineup_bench": ["player_id", "player_name"],
     "waiver_rankings": ["player_id", "player_name"],
     "waiver_bid_history": ["player_id", "player_name"],
+    # Waiver page add/drop pairs: the few best drops per free agent (src/export/waiver_pairs.py),
+    # `drop_rank` keeping each free agent's drops best first.
+    "waiver_pairs": ["add_player_id", "drop_rank"],
     "weekly_player_context": ["player_id", "player_name"],
     # Broadcast-window grouping and per-window ordering both happen client-side (#169), not from
     # file order — this is just a stable base order, kickoff first since that's the one dimension
@@ -218,7 +222,11 @@ def build_export() -> None:
     available = []
 
     for table in _TABLE_SORT_BY:
-        available += write_table(table, q(f"SELECT * FROM {table}"))
+        if table == "waiver_pairs":
+            frame = best_drops(q("SELECT * FROM waiver_pairs"))
+        else:
+            frame = q(f"SELECT * FROM {table}")
+        available += write_table(table, frame)
 
     trade_rows = 0
     trade_files = _trade_inputs_files()
