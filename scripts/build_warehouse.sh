@@ -173,6 +173,11 @@ run src.gold.weekly_player_context
 # tier), draft_board for identity and schedules from the first, so it can run any time after them.
 run src.gold.streamer_projections
 
+# projection_accuracy (Projection accuracy page) scores the weekly feeds' kickoff snapshots against
+# weekly_stats and schedules from the first tier and the ids crosswalk, so it can run any time after
+# them.
+run src.gold.projection_accuracy
+
 # Seventh tier — viewing_guide (#168) needs optimal_lineup (fifth tier), weekly_player_context
 # (sixth tier, for a starter's current-week team) and game_environment (first tier), so it runs
 # last among the gold tables.

@@ -535,6 +535,12 @@ network access of their own.
   only a count of starters with no projection, and no win probability or verdict is computed. Sleeper's
   states come from its archived official `winners_bracket` (`sleeper_winners_bracket`), never from
   standings.
+- `src/gold/projection_accuracy.py` — builds `projection_accuracy` for the Projection accuracy page
+  (Stats): per league, each weekly projection source (Sleeper, ESPN) by position, scored against
+  what QB/RB/WR/TE actually scored in that league's own scoring. Only the snapshot taken before each
+  player's own kickoff counts, and only for weeks that have one (each row lists them); both sources
+  are compared on the same player-weeks, and only players who played are in the sample. Reports
+  mean absolute error, RMSE, bias (projected minus actual) and within-week rank correlation.
 - `src/gold/injury_status.py` — builds `player_injury_status`: one injury label (Out, IR, PUP,
   Suspended, Doubtful, Questionable) per (league, season, week, player), from Sleeper's and ESPN's own
   statuses with the nflverse weekly report as fallback, plus its source. The waiver, weekly-context,

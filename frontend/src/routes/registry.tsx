@@ -10,6 +10,7 @@ import { StatProjections } from './StatProjections'
 import { RosRankings } from './RosRankings'
 import { Streamers } from './Streamers'
 import { Trades } from './Trades'
+import { ProjectionAccuracy } from './ProjectionAccuracy'
 import { KitchenSink } from './KitchenSink'
 
 export interface RegisteredTool extends NavTool {
@@ -105,6 +106,14 @@ export const TOOLS: RegisteredTool[] = [
     section: 'rest-of-season',
     weekly: true,
     component: Trades,
+  },
+  {
+    path: '/projection-accuracy',
+    title: 'Projection accuracy',
+    description: 'How close each projection source came to actual points by position, scored on kickoff snapshots in your league\'s scoring.',
+    section: 'stats',
+    weekly: false,
+    component: ProjectionAccuracy,
   },
   {
     path: '/kitchen-sink',
