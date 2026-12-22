@@ -26,3 +26,7 @@
   gap: calc(var(--space) * 2);
   margin-top: calc(var(--space) * 3);
 }
+
+.pairs {
+  margin-bottom: calc(var(--space) * 6);
+}

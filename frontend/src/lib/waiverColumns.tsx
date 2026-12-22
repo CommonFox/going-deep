@@ -9,6 +9,7 @@
 
 import type { Column } from '../components/DataTable/DataTable'
 import type { WaiverBidHistoryRow, WaiverRankingRow } from './fixtures'
+import { bestDropLabel, type WaiverPairRow } from './waiverPairs'
 import { bidHistoryKey, bidHistoryLabel } from './bidHistory'
 import { StatusBadge } from '../components/StatusBadge/StatusBadge'
 import { NOT_PROJECTED } from './injuryStatus'
@@ -78,3 +79,40 @@ export function withBidHistory(
     },
   ]
 }
+
+/** Appends each free agent's best drop and what it does to the lineup. Not sortable: the figure
+ * is a sentence, and the pairs table above already ranks by gain. */
+export function withBestDrop(
+  columns: Column<WaiverRankingRow>[],
+  pairsByAdd: Map<string, WaiverPairRow[]>,
+): Column<WaiverRankingRow>[] {
+  return [
+    ...columns,
+    {
+      key: 'best_drop',
+      header: 'Best drop',
+      render: (r) => {
+        const label = bestDropLabel(r.player_id ? pairsByAdd.get(r.player_id)?.[0] : undefined)
+        return label === '—' ? <span className="unknown">{label}</span> : label
+      },
+    },
+  ]
+}
+
+export const pairColumns: Column<WaiverPairRow>[] = [
+  { key: 'add', header: 'Add', render: (r) => `${r.add_player_name} (${r.add_position})` },
+  { key: 'drop', header: 'Drop', render: (r) => `${r.drop_player_name} (${r.drop_position})` },
+  {
+    key: 'gain',
+    header: 'Lineup gain',
+    sortable: true,
+    accessor: (r) => r.net_lineup_gain,
+    render: (r) => `+${r.net_lineup_gain.toFixed(2)} pts`,
+  },
+  {
+    key: 'lineup',
+    header: 'Lineup total',
+    render: (r) =>
+      `${r.baseline_lineup_points.toFixed(2)} → ${r.swapped_lineup_points.toFixed(2)} pts`,
+  },
+]
